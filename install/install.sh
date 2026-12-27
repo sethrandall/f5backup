@@ -245,9 +245,9 @@ chmod 0600 $BASE_DIR/.keystore/backup.key
 #chcon -R --type=httpd_sys_content_t $BASE_DIR/log
 #setsebool -P httpd_can_network_connect 1
 
-#------------- SystemD scripts -------------------
+#------------- Systemd scripts -------------------
 echo -e "\nCreating Systemd services."
-cat ./systemd/f5backup-api.service | sed "s/%workin_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup-api.service
+cat ./systemd/f5backup-api.service | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup-api.service
 cat ./systemd/f5backup.service | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup.service
 cat ./systemd/f5backup.timer | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup.timer
 
