@@ -1,11 +1,7 @@
-suds-community
 six
 tornado
 flask
 python-ldap
-M2Crypto
 packaging
 requests
-
-#Install using --no-deps
-#bigsuds
+cryptography

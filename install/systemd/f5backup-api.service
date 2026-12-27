@@ -6,11 +6,11 @@ After=network-online.target
 [Service]
 Type=simple
 
-User=f5backup
+User=%backup_user%
 Group=users
-WorkingDirectory=/opt/f5backup
+WorkingDirectory=%working_directory%
 
-ExecStart=/opt/f5backup/.venv_f5backup/bin/python /opt/f5backup/api.py
+ExecStart=%working_directory%/.venv_f5backup/bin/python %working_directory%/api.py
 
 Restart=on-failure
 RestartSec=5s

@@ -7,11 +7,11 @@ After=network-online.target
 [Service]
 Type=oneshot
 
-User=f5backup
+User=%backup_user%
 Group=users
-WorkingDirectory=/opt/f5backup
+WorkingDirectory=%working_directory%
 
-ExecStart=/usr/bin/flock --nonblock /opt/f5backup/f5backup.lock /opt/f5backup/.venv_f5backup/bin/python3 /opt/f5backup/f5backup.py
+ExecStart=/usr/bin/flock --nonblock %working_directory%/f5backup.lock %working_directory%/.venv_f5backup/bin/python3 %working_directory%/f5backup.py
 
 TimeoutStartSec=4h
 

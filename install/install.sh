@@ -1,6 +1,8 @@
 #!/bin/bash
 BASE_DIR="/opt/f5backup"
-APACHE_USER="apache"
+BACKUP_USER="f5backup"
+BACKUP_GROUP="uesrs"
+APACHE_GROUP="www-data"
 APACHE_CONF="/etc/httpd/conf/httpd.conf"
 PHP_CONF="/etc/php.ini"
 
@@ -14,41 +16,35 @@ if [ $(whoami) != "root" ]; then
 fi
 
 # ------------- Check for python -------------
-PY=$(python -c "print 'python'")
-if [ "$PY" != "python" ]; then
-   echo -e "\nPython not installed. Please install and try again."
+if ! python3.15 --version >/dev/null 2>&1; then
+   echo -e "\nPython 3.15 is not installed. Please install and try again."
    exit
 fi
 
 # ------------- Check python version -------------
-echo -e "import sys \nprint 'Your version of python is %s' % sys.version.split(' ')[0]" | python
+#echo -e "import sys \nprint('Your version of python is %s' % sys.version.split(' ')[0])" | python3.15
 
-PVER=$(echo -e "
-import sys
-ver = sys.version_info[0] + (sys.version_info[1] / 10)
-if (ver < 2.6 or ver > 2.8):
-  print 'yes'
-else:
-  print 'not'" | python)
+#PVER=$(echo -e "
+#import sys
+#ver = sys.version_info
+#if (ver.major == 3) and (ver.minor >= 10 and ver.minor < 16 ):
+#  print('yes')
+#else:
+#  print('not')" | python3.15)
 
-if [ "$PVER" != "yes" ]; then
-   echo 'Error: Your version of python is not compatible with this script!'
-   echo 'Must use python version 2.6 to 2.7'
-   exit
-fi
+#if [ "$PVER" != "not" ]; then
+#   echo 'Error: Your version of python is not compatible with this script!'
+#   echo 'Must use python version 3.10 to 3.15'
+#   exit
+#fi
 
 # ------------ Check for python modules -------------
 echo "Checking python for required modules:"
 
 # Put python modules in this list
 MODULES="
-tornado
-daemon
-sqlite3
-flask
-bigsuds
-M2Crypto
-ldap
+pip
+venv
 "
 
 # Loop through module list and break if module not present
@@ -83,6 +79,8 @@ fi
 echo -e " Version info - $SQL"
 
 # ------------ Apache installation check -----------------------------------
+# do we want to know if the user would like to install a diferent web browser?
+# what about nginix
 echo -e "\nChecking for Apache."
 APACHE=$(apachectl -v 2> /dev/null | sed q | cut -d ' ' -f3)
 if [ -z "$APACHE" ]; then 
@@ -129,6 +127,15 @@ if [ -z "$PDO" ]; then
 fi
 echo -e " PDO_Sqlite is installed."
 
+
+
+
+#------------- Create f5ackup user -------------
+echo -e "\nCreating user \"$BACKUP_USER\"."
+useradd -r -s /usr/sbin/nologin -g $BACKUP_GROUP $BACKUP_USER
+#openssl rand -base64 129 | tr -d '\n' | passwd $BACKUP_USER --stdin
+#passwd $BACKUP_USER -l > /dev/null
+
 # ------------- Create directories -------------
 echo -e "\nCreating directories to $BASE_DIR."
 mkdir $BASE_DIR
@@ -142,17 +149,6 @@ mkdir $BASE_DIR/pid
 echo -e "\nCopying files to $BASE_DIR."
 cp -R src/* $BASE_DIR
 
-#------------- Create f5ackup user -------------
-echo -e "\nCreating user \"f5backup\"."
-useradd f5backup
-openssl rand -base64 129 | tr -d '\n' | passwd f5backup --stdin
-passwd f5backup -l > /dev/null
-
-#------------- Create backup key -------------
-touch $BASE_DIR/.keystore/backup.key
-chmod 0600 $BASE_DIR/.keystore/backup.key
-openssl rand -base64 129 | tr -d '\n' > $BASE_DIR/.keystore/backup.key
-
 # ------------- Enter the install ----------------------
 cd install
 
@@ -160,19 +156,20 @@ cd install
 echo -e "\nCreating new SSL certificate."
 echo > $BASE_DIR/.keystore/f5backup.key
 echo > $BASE_DIR/.keystore/f5backup.crt
-chown f5backup:f5backup $BASE_DIR/.keystore/f5backup.*
+chown $BACKUP_USER:$BACKUP_GROUP $BASE_DIR/.keystore/f5backup.*
 chmod 0600 $BASE_DIR/.keystore/f5backup.*
 chcon -R -t cert_t $BASE_DIR/.keystore/f5backup.*
 openssl req -x509 -nodes -config openssl.cnf -days 3650 \
  -newkey rsa:2048 -keyout $BASE_DIR/.keystore/f5backup.key \
  -out $BASE_DIR/.keystore/f5backup.crt
 
+#apache config needs to be worked on
 #------------- apache config -------------
-cp $APACHE_CONF $APACHE_CONF.orig
-cp httpd-$APACHEVER.conf $APACHE_CONF
+#cp $APACHE_CONF $APACHE_CONF.orig
+#cp httpd-$APACHEVER.conf $APACHE_CONF
 
-cp $PHP_CONF $PHP_CONF.orig
-cp php-$PHPVER.ini $PHP_CONF
+#cp $PHP_CONF $PHP_CONF.orig
+#cp php-$PHPVER.ini $PHP_CONF
 
 #------------- Create DB -------------
 echo -e "\nCreating DB files."
@@ -184,15 +181,11 @@ cat uidb.txt | sqlite3 $BASE_DIR/db/ui.db
 
 #------------- Change file ownership -------------
 echo -e "\nSetting directory ownership."
-chown -R f5backup:f5backup $BASE_DIR/
-chown -R f5backup:$APACHE_USER $BASE_DIR/devices
-chown -R f5backup:$APACHE_USER $BASE_DIR/db
-chown -R f5backup:f5backup $BASE_DIR/lib
-chown -R f5backup:f5backup $BASE_DIR/.keystore
-chown f5backup:$APACHE_USER $BASE_DIR/log
-chown f5backup:f5backup $BASE_DIR/pid
-chown -R f5backup:$APACHE_USER $BASE_DIR/redirect
-chown -R f5backup:$APACHE_USER $BASE_DIR/ui
+chown -R $BACKUP_USER:$BACKUP_GROUP $BASE_DIR/
+chown -R $BACKUP_USER:$APACHE_GROUP $BASE_DIR/devices
+chown $BACKUP_USER:$APACHE_GROUP $BASE_DIR/log
+chown -R $BACKUP_USER:$APACHE_GROUP $BASE_DIR/redirect
+chown -R $BACKUP_USER:$APACHE_GROUP $BASE_DIR/ui
 
 
 #------------- Change file permissions -------------
@@ -222,29 +215,47 @@ chmod 0770 $BASE_DIR/ui
 chmod 0770 $BASE_DIR/ui/css
 chmod 0770 $BASE_DIR/ui/images
 
+#------------- create python venv -------------
+echo -e "\nCreating python virtual environment."
+if ! su $BACKUP_USER -c "python3.15 -m venv $BASE_DIR/.venv_f5backup315/"; then
+   echo "Creating virutal environment failed"
+   Exit
+fi
+
+
+#------------- install python requirements -------------
+echo -e "\n Installing python requirements."
+su $BACKUP_USER -c "$BASE_DIR/.venv_f5backup315/bin/python3.15 -m pip install -r $BASE_DIR/requirements.txt"
+
+
+#------------- Create backup key -------------
+su $BACKUP_USER -c "echo -e \"import sys\" \
+   \"\nsys.path.insert(0,'$BASE_DIR')\" \
+   \"\nfrom lib.EncryptionManager import EncryptionManager\" \
+   \"\nEncryptionManager.generate_key('$BASE_DIR/.keystore/backup.key')\" |  $BASE_DIR/.venv_f5backup315/bin/python3.15"
+chmod 0600 $BASE_DIR/.keystore/backup.key
+
+
 #------------- SELinux tag for apache -------------
-echo -e "\nSetting SELinux permissions."
-chcon -R --type=httpd_sys_content_rw_t $BASE_DIR/db
-chcon -R --type=httpd_sys_content_t $BASE_DIR/devices
-chcon -R --type=httpd_sys_content_t $BASE_DIR/ui 
-chcon -R --type=httpd_sys_content_t $BASE_DIR/redirect
-chcon -R --type=httpd_sys_content_t $BASE_DIR/log
-setsebool -P httpd_can_network_connect 1
+#echo -e "\nSetting SELinux permissions."
+#chcon -R --type=httpd_sys_content_rw_t $BASE_DIR/db
+#chcon -R --type=httpd_sys_content_t $BASE_DIR/devices
+#chcon -R --type=httpd_sys_content_t $BASE_DIR/ui 
+#chcon -R --type=httpd_sys_content_t $BASE_DIR/redirect
+#chcon -R --type=httpd_sys_content_t $BASE_DIR/log
+#setsebool -P httpd_can_network_connect 1
 
-#------------- Inint scripts -------------------
-echo -e "\nCopying init scripts."
-cp backupapi.sh /etc/init.d/backupapi
-cp f5backup.sh /etc/init.d/f5backup
+#------------- SystemD scripts -------------------
+echo -e "\nCreating Systemd services."
+cat ./systemd/f5backup-api.service | sed "s/%workin_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup-api.service
+cat ./systemd/f5backup.service | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup.service
+cat ./systemd/f5backup.timer | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup.timer
 
-chmod u+x /etc/init.d/backupapi
-chmod u+x /etc/init.d/f5backup
+chmod 755 /etc/systemd/system/f5backup*
 
-chkconfig --add f5backup
-chkconfig --add backupapi
-
-chkconfig f5backup on
-chkconfig backupapi on
-chkconfig httpd on
+systemctl daemon-reload
+systemctl enable --now f5backup-api.service
+sysetmctl enable --now f5backup.timer
 
 #********************** ALL DONE ***********************
 echo -e "\
