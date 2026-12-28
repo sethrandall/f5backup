@@ -7,10 +7,10 @@ After=network-online.target
 Type=simple
 
 User=%backup_user%
-Group=users
+Group=%backup_group%
 WorkingDirectory=%working_directory%
 
-ExecStart=%working_directory%/.venv_f5backup/bin/python %working_directory%/api.py
+ExecStart=%python_bin% %working_directory%/api.py
 
 Restart=on-failure
 RestartSec=5s

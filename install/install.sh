@@ -1,266 +1,350 @@
 #!/bin/bash
-BASE_DIR="/opt/f5backup"
-BACKUP_USER="f5backup"
-BACKUP_GROUP="uesrs"
-APACHE_GROUP="www-data"
-APACHE_CONF="/etc/httpd/conf/httpd.conf"
-PHP_CONF="/etc/php.ini"
+# F5Backup fresh installation. Run from a complete release checkout.
+# Web server configuration and upgrades are deliberately administrator-managed.
+set -Eeuo pipefail
+umask 027
 
-# F5 backup installation script
-echo -e "Starting installation of the Backup Program.\n"
+# -------------------- Defaults --------------------
+BASE_DIR=/opt/f5backup
+BACKUP_USER=f5backup
+BACKUP_GROUP=f5backup
+WEB_GROUP=www-data
+PYTHON_BIN=python3.15
+APP_VERSION=""
+NON_INTERACTIVE=no
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+REPO_DIR=$(dirname -- "$SCRIPT_DIR")
+SOURCE_DIR="$REPO_DIR/src"
+INSTALL_DIR="$SCRIPT_DIR"
+METADATA_DIR=/etc/f5backup
+UNIT_DIR=/etc/systemd/system
+UNITS=(f5backup-api.service f5backup.service f5backup.timer)
+STAGE="argument parsing"
+declare -A PROVIDED=()
 
-# ------------- Check for root install -------------
-if [ $(whoami) != "root" ]; then
-   echo "Not root user. Must be root user or sudo."
-   exit
-fi
+fail() {
+    printf 'ERROR: %s\n' "$*" >&2
+    exit 1
+}
 
-# ------------- Check for python -------------
-if ! python3.15 --version >/dev/null 2>&1; then
-   echo -e "\nPython 3.15 is not installed. Please install and try again."
-   exit
-fi
+warn() {
+    printf 'WARNING: %s\n' "$*" >&2
+}
 
-# ------------- Check python version -------------
-#echo -e "import sys \nprint('Your version of python is %s' % sys.version.split(' ')[0])" | python3.15
+stage() {
+    STAGE="$1"
+    printf '\n--- %s ---\n' "$STAGE"
+}
 
-#PVER=$(echo -e "
-#import sys
-#ver = sys.version_info
-#if (ver.major == 3) and (ver.minor >= 10 and ver.minor < 16 ):
-#  print('yes')
-#else:
-#  print('not')" | python3.15)
+trap 'printf "ERROR: %s failed at line %s (exit %s). Installation may be incomplete. Inspect before retrying.\n" "$STAGE" "$LINENO" "$?" >&2' ERR
 
-#if [ "$PVER" != "not" ]; then
-#   echo 'Error: Your version of python is not compatible with this script!'
-#   echo 'Must use python version 3.10 to 3.15'
-#   exit
-#fi
+usage() {
+    cat <<'HELP'
+Usage: install.sh [options]
 
-# ------------ Check for python modules -------------
-echo "Checking python for required modules:"
+Fresh installation only. Existing installations will not be overwritten.
 
-# Put python modules in this list
-MODULES="
-pip
-venv
-"
+  --base-dir PATH       Application directory (default /opt/f5backup)
+  --backup-user USER    Service account (default f5backup)
+  --backup-group GROUP  Service group (default f5backup)
+  --web-group GROUP     Existing web/PHP runtime group (default www-data)
+  --python COMMAND      Python interpreter (default python3.15)
+  --version VERSION     Release version, if no VERSION file is supplied
+  --non-interactive     Use supplied values and defaults without prompting
+  --help                Show this help
 
-# Loop through module list and break if module not present
-ERROR=""
-NOT_INSTALLED=0
+No web server, PHP configuration, firewall or SELinux policy is modified.
+HELP
+}
 
-for i in $MODULES ; do
-   RESULT=$(echo -e "try: \n  import $i\nexcept: \n  print 'not'" | python)
-   RESULT+="-in"     # prevents  unary operator expected error
-   if [ $RESULT == "not-in" ]; then
-      ERROR+="$i is not installed. Please install before continuing.\n"
-      (( NOT_INSTALLED++ ))
-   else
-      echo "  $i is installed."
-   fi
+while (( $# )); do
+    case "$1" in
+        --help) usage; exit 0 ;;
+        --non-interactive) NON_INTERACTIVE=yes; shift; continue ;;
+        --base-dir) variable=BASE_DIR ;;
+        --backup-user) variable=BACKUP_USER ;;
+        --backup-group) variable=BACKUP_GROUP ;;
+        --web-group) variable=WEB_GROUP ;;
+        --python) variable=PYTHON_BIN ;;
+        --version) variable=APP_VERSION ;;
+        *) fail "Unknown option: $1 (see --help)" ;;
+    esac
+    [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "Missing value for $1"
+    printf -v "$variable" '%s' "$2"
+    PROVIDED[$variable]=yes
+    shift 2
 done
 
-# Exit if module is not installed
-if [ $NOT_INSTALLED != 0 ] ; then 
-   echo -e "\n\n$ERROR"
-   exit
-fi
-echo "Python modules are good!"
+[[ $EUID -eq 0 ]] || fail "Run as root or with sudo."
 
-# ------------ SQLite3 installation check -----------------------------------
-echo -e "\nChecking for SQLite"
-SQL=$(sqlite3 -version 2> /dev/null | cut -d' ' -f-1)
-if [ -z "$SQL" ]; then
-   echo -e "\nSQLite not installed. Please install and try again.\n"
-   exit
-fi
-echo -e " Version info - $SQL"
-
-# ------------ Apache installation check -----------------------------------
-# do we want to know if the user would like to install a diferent web browser?
-# what about nginix
-echo -e "\nChecking for Apache."
-APACHE=$(apachectl -v 2> /dev/null | sed q | cut -d ' ' -f3)
-if [ -z "$APACHE" ]; then 
-   echo -e 'Apache not installed! Please install.'
-   exit
-fi
-echo -e " Version info - $APACHE"
-APACHEVER=$(echo $APACHE | cut -d/ -f2 | cut -d. -f1-2)
-
-#------------- Check for mod_ssl ------------- 
-echo -e "\nChecking for mod_ssl in apache."
-SSL=$(apachectl -M 2> /dev/null | grep ssl)
-if [ -z "$SSL" ]; then 
-   echo -e " mod_ssl not installed! Please install."
-   exit
-fi
-echo -e " mod_ssl is installed."
-
-#------------- Check for php ------------- 
-echo -e "\nChecking for PHP."
-PHP=$(php -v 2> /dev/null | sed q | cut -d ' ' -f 1-2)
-if [ -z "$PHP" ]; then
-   echo -e ' PHP is not installed! Please install.'
-   exit
-fi
-echo -e " Version info - $PHP"
-PHPVER=$(echo $PHP | cut -d ' ' -f 2 | cut -d . -f 1-2)
-
-#------------- Check for mod_php ------------- 
-echo -e "\nChecking for mod_php."
-MOD_PHP=$(apachectl -M 2> /dev/null | grep php)
-if [ -z "$MOD_PHP" ]; then 
-   echo -e ' mod_php not installed! Please install.'
-   exit
-fi
-echo -e " mod_php is installed."
-
-#------------- Check for PDO ------------- 
-echo -e "\nChecking for PHP PDO SQLite driver."
-PDO=$(php -m 2> /dev/null | grep pdo_sqlite)
-if [ -z "$PDO" ]; then
-   echo -e " PDO_Sqlite is not installed! Please install."
-   exit
-fi
-echo -e " PDO_Sqlite is installed."
-
-
-
-
-#------------- Create f5ackup user -------------
-echo -e "\nCreating user \"$BACKUP_USER\"."
-useradd -r -s /usr/sbin/nologin -g $BACKUP_GROUP $BACKUP_USER
-#openssl rand -base64 129 | tr -d '\n' | passwd $BACKUP_USER --stdin
-#passwd $BACKUP_USER -l > /dev/null
-
-# ------------- Create directories -------------
-echo -e "\nCreating directories to $BASE_DIR."
-mkdir $BASE_DIR
-mkdir $BASE_DIR/devices
-mkdir $BASE_DIR/db
-mkdir $BASE_DIR/.keystore
-mkdir $BASE_DIR/log
-mkdir $BASE_DIR/pid
-
-#------------- Copy web files -------------
-echo -e "\nCopying files to $BASE_DIR."
-cp -R src/* $BASE_DIR
-
-# ------------- Enter the install ----------------------
-cd install
-
-# ------------- Create new SSL certificate -------------
-echo -e "\nCreating new SSL certificate."
-echo > $BASE_DIR/.keystore/f5backup.key
-echo > $BASE_DIR/.keystore/f5backup.crt
-chown $BACKUP_USER:$BACKUP_GROUP $BASE_DIR/.keystore/f5backup.*
-chmod 0600 $BASE_DIR/.keystore/f5backup.*
-chcon -R -t cert_t $BASE_DIR/.keystore/f5backup.*
-openssl req -x509 -nodes -config openssl.cnf -days 3650 \
- -newkey rsa:2048 -keyout $BASE_DIR/.keystore/f5backup.key \
- -out $BASE_DIR/.keystore/f5backup.crt
-
-#apache config needs to be worked on
-#------------- apache config -------------
-#cp $APACHE_CONF $APACHE_CONF.orig
-#cp httpd-$APACHEVER.conf $APACHE_CONF
-
-#cp $PHP_CONF $PHP_CONF.orig
-#cp php-$PHPVER.ini $PHP_CONF
-
-#------------- Create DB -------------
-echo -e "\nCreating DB files."
-
-echo > $BASE_DIR/db/main.db
-echo > $BASE_DIR/db/ui.db
-cat maindb.txt | sqlite3 $BASE_DIR/db/main.db
-cat uidb.txt | sqlite3 $BASE_DIR/db/ui.db
-
-#------------- Change file ownership -------------
-echo -e "\nSetting directory ownership."
-chown -R $BACKUP_USER:$BACKUP_GROUP $BASE_DIR/
-chown -R $BACKUP_USER:$APACHE_GROUP $BASE_DIR/devices
-chown $BACKUP_USER:$APACHE_GROUP $BASE_DIR/log
-chown -R $BACKUP_USER:$APACHE_GROUP $BASE_DIR/redirect
-chown -R $BACKUP_USER:$APACHE_GROUP $BASE_DIR/ui
-
-
-#------------- Change file permissions -------------
-echo -e "\nSetting file permissions."
-chmod 0660 $BASE_DIR/*
-chmod 0740 $BASE_DIR/*.py
-chmod 0660 $BASE_DIR/db/*
-chmod 0660 $BASE_DIR/lib/*
-chmod 0400 $BASE_DIR/.keystore/*
-chmod 0770 $BASE_DIR/redirect/*
-chmod -R 0660 $BASE_DIR/ui/*
-chmod 0770 $BASE_DIR/ui/*.php
-chmod -R 0770 $BASE_DIR/ui/include/
-chmod 0700 $BASE_DIR/passwd.sh
-
-#------------- Change folder permissions -------------
-echo -e "\nSetting directory permissions."
-chmod 0775 $BASE_DIR
-chmod 0770 $BASE_DIR/devices
-chmod 0770 $BASE_DIR/db
-chmod 0770 $BASE_DIR/lib
-chmod 0700 $BASE_DIR/.keystore
-chmod 0770 $BASE_DIR/log
-chmod 0770 $BASE_DIR/pid
-chmod 0770 $BASE_DIR/redirect
-chmod 0770 $BASE_DIR/ui
-chmod 0770 $BASE_DIR/ui/css
-chmod 0770 $BASE_DIR/ui/images
-
-#------------- create python venv -------------
-echo -e "\nCreating python virtual environment."
-if ! su $BACKUP_USER -c "python3.15 -m venv $BASE_DIR/.venv_f5backup315/"; then
-   echo "Creating virutal environment failed"
-   Exit
+# -------------------- Collect configuration --------------------
+if [[ -z "$APP_VERSION" && -f "$SCRIPT_DIR/VERSION" ]]; then
+    APP_VERSION=$(<"$SCRIPT_DIR/VERSION")
+elif [[ -z "$APP_VERSION" && -f "$SOURCE_DIR/VERSION" ]]; then
+    APP_VERSION=$(<"$SOURCE_DIR/VERSION")
 fi
 
+prompt() {
+    local variable="$1" label="$2" answer
+    [[ ${PROVIDED[$variable]:-no} == yes ]] && return 0
+    read -r -p "$label [${!variable}]: " answer || fail "Input cancelled."
+    if [[ -n "$answer" ]]; then
+        printf -v "$variable" '%s' "$answer"
+    fi
+}
 
-#------------- install python requirements -------------
-echo -e "\n Installing python requirements."
-su $BACKUP_USER -c "$BASE_DIR/.venv_f5backup315/bin/python3.15 -m pip install -r $BASE_DIR/requirements.txt"
+if [[ "$NON_INTERACTIVE" == no ]]; then
+    [[ -t 0 ]] || fail "Interactive input unavailable; use --non-interactive."
+    stage "Installation configuration"
+    prompt BASE_DIR "Application directory"
+    prompt BACKUP_USER "Backup service user"
+    prompt BACKUP_GROUP "Backup service group"
+    prompt WEB_GROUP "Web/PHP runtime group"
+    prompt PYTHON_BIN "Python interpreter"
+    if [[ -z "$APP_VERSION" ]]; then
+        prompt APP_VERSION "Application release version"
+    fi
+fi
 
+# Restrict paths and account names to safe, conventional values. This also
+# keeps systemd template substitution and installation metadata unambiguous.
+[[ "$BASE_DIR" =~ ^/[a-zA-Z0-9._/-]+$ && "$BASE_DIR" != / ]] || fail "Invalid application path."
+[[ "$BASE_DIR" != */ && "$BASE_DIR" != *//* ]] || fail "Use a normalized path without a trailing slash."
+[[ ! "$BASE_DIR" =~ (^|/)\.{1,2}(/|$) ]] || fail "Relative path components are not allowed."
+for name in "$BACKUP_USER" "$BACKUP_GROUP" "$WEB_GROUP"; do
+    [[ "$name" =~ ^[a-z_][a-z0-9_-]*$ ]] || fail "Invalid account/group name: $name"
+done
+[[ "$BACKUP_USER" != root && "$BACKUP_GROUP" != root && "$WEB_GROUP" != root ]] || fail "Root accounts/groups are not supported."
+[[ "$BACKUP_GROUP" != "$WEB_GROUP" ]] || fail "Use separate backup and web groups to protect private application data."
+[[ "$APP_VERSION" =~ ^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$ ]] || fail "Supply a valid release version using VERSION or --version."
 
-#------------- Create backup key -------------
-su $BACKUP_USER -c "echo -e \"import sys\" \
-   \"\nsys.path.insert(0,'$BASE_DIR')\" \
-   \"\nfrom lib.EncryptionManager import EncryptionManager\" \
-   \"\nEncryptionManager.generate_key('$BASE_DIR/.keystore/backup.key')\" |  $BASE_DIR/.venv_f5backup315/bin/python3.15"
-chmod 0600 $BASE_DIR/.keystore/backup.key
+# -------------------- Preflight checks --------------------
+stage "Prerequisite validation"
+for command in sqlite3 openssl systemctl systemd-analyze runuser getent id useradd groupadd install find sed realpath stat; do
+    command -v "$command" >/dev/null || fail "Required command not found: $command"
+done
+PYTHON_BIN=$(command -v "$PYTHON_BIN") || fail "Python interpreter not found."
+PYTHON_BIN=$(realpath -e -- "$PYTHON_BIN")
+[[ "$PYTHON_BIN" =~ ^/[a-zA-Z0-9._/-]+$ ]] || fail "Unsupported Python interpreter path."
+"$PYTHON_BIN" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 15))' || fail "This installer requires Python 3.15."
+"$PYTHON_BIN" -c 'import venv' || fail "Python venv is unavailable. Install the appropriate venv package."
+"$PYTHON_BIN" -c 'import ensurepip' || fail "Python ensurepip is unavailable. Install the appropriate venv/ensurepip package."
+"$PYTHON_BIN" --version
+sqlite3 --version
+VENV_DIR="$BASE_DIR/.venv_f5backup315"
+VENV_PYTHON="$VENV_DIR/bin/python3.15"
 
+# PHP CLI is only a proxy for the web runtime; it may not be installed.
+if command -v php >/dev/null; then
+    php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);' || fail "PHP CLI lacks PDO SQLite."
+    printf 'PHP CLI PDO SQLite check passed.\n'
+else
+    warn "PHP CLI not found. Verify PHP and PDO SQLite in the web runtime before deploying the UI."
+fi
 
-#------------- SELinux tag for apache -------------
-#echo -e "\nSetting SELinux permissions."
-#chcon -R --type=httpd_sys_content_rw_t $BASE_DIR/db
-#chcon -R --type=httpd_sys_content_t $BASE_DIR/devices
-#chcon -R --type=httpd_sys_content_t $BASE_DIR/ui 
-#chcon -R --type=httpd_sys_content_t $BASE_DIR/redirect
-#chcon -R --type=httpd_sys_content_t $BASE_DIR/log
-#setsebool -P httpd_can_network_connect 1
+[[ -d /run/systemd/system ]] || fail "A running systemd system is required."
+for file in "$SOURCE_DIR/requirements.txt" "$SOURCE_DIR/api.py" "$SOURCE_DIR/f5backup.py" "$SOURCE_DIR/passwd.sh" "$SOURCE_DIR/lib/EncryptionManager.py" "$INSTALL_DIR/maindb.txt" "$INSTALL_DIR/uidb.txt" "$INSTALL_DIR/openssl.cnf"; do
+    [[ -s "$file" ]] || fail "Missing or empty release file: $file"
+done
+for directory in lib ui redirect; do
+    [[ -d "$SOURCE_DIR/$directory" ]] || fail "Missing release directory: $directory"
+done
+for unit in "${UNITS[@]}"; do
+    [[ -s "$INSTALL_DIR/systemd/$unit" ]] || fail "Missing systemd template: $unit"
+done
+[[ -z $(find "$SOURCE_DIR" -type l -print -quit) ]] || fail "Unexpected symbolic link in release source."
 
-#------------- Systemd scripts -------------------
-echo -e "\nCreating Systemd services."
-cat ./systemd/f5backup-api.service | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup-api.service
-cat ./systemd/f5backup.service | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup.service
-cat ./systemd/f5backup.timer | sed "s/%working_directory%/$BASE_DIR/g;s/%backup_user%/$BACKUP_USER/" >> /etc/systemd/system/f5backup.timer
+stage "Fresh installation safety checks"
+BASE_DIR=$(realpath -m -- "$BASE_DIR")
 
-chmod 755 /etc/systemd/system/f5backup*
+[[ "$BASE_DIR" != "$REPO_DIR" ]] \
+    || fail "Application directory cannot be the repository root."
 
+[[ "$BASE_DIR" != "$SOURCE_DIR" && "$BASE_DIR" != "$SOURCE_DIR/"* ]] \
+    || fail "Application directory cannot be within the source directory."
+
+[[ ! -e "$METADATA_DIR" && ! -L "$METADATA_DIR" ]] \
+    || fail "Installation metadata already exists: $METADATA_DIR"
+
+if [[ -e "$BASE_DIR" ]]; then
+    [[ -d "$BASE_DIR" ]] \
+        || fail "Application path is not a directory."
+
+    [[ -z $(find "$BASE_DIR" -mindepth 1 -maxdepth 1 -print -quit) ]] \
+        || fail "Application directory is not empty."
+fi
+
+for unit in "${UNITS[@]}"; do
+    [[ ! -e "$UNIT_DIR/$unit" && ! -L "$UNIT_DIR/$unit" ]] || fail "Existing systemd unit: $unit"
+    load_state=$(systemctl show -p LoadState --value "$unit")
+    [[ "$load_state" == not-found ]] || fail "Systemd already knows about $unit ($load_state)."
+done
+
+getent group "$WEB_GROUP" >/dev/null || fail "Web group does not exist: $WEB_GROUP"
+[[ $(getent group "$WEB_GROUP" | cut -d: -f3) != 0 ]] || fail "Web group must not have GID 0."
+if getent group "$BACKUP_GROUP" >/dev/null; then
+    [[ $(getent group "$BACKUP_GROUP" | cut -d: -f3) != 0 ]] || fail "Backup group must not have GID 0."
+fi
+
+REUSE_USER=no
+if getent passwd "$BACKUP_USER" >/dev/null; then
+    REUSE_USER=yes
+    [[ $(id -u "$BACKUP_USER") != 0 ]] || fail "Service user must not have UID 0."
+    [[ $(id -gn "$BACKUP_USER") == "$BACKUP_GROUP" ]] || fail "Existing service user has a different primary group."
+    account_shell=$(getent passwd "$BACKUP_USER" | cut -d: -f7)
+    warn "Existing service account will be reused: $BACKUP_USER"
+else
+    [[ -x /bin/bash ]] || fail "Missing /bin/bash."
+fi
+
+stage "Installation summary"
+printf '%-24s %s\n' 'Release:' "$APP_VERSION" 'Application directory:' "$BASE_DIR" 'Backup user:' "$BACKUP_USER" 'Backup group:' "$BACKUP_GROUP" 'Web group:' "$WEB_GROUP" 'Python:' "$PYTHON_BIN" 'Virtual environment:' "$VENV_DIR" 'Metadata:' "$METADATA_DIR/install.conf" 'Web configuration:' 'Manual (not modified)'
+if [[ "$NON_INTERACTIVE" == no ]]; then
+    read -r -p 'Proceed with fresh installation? [y/N]: ' answer
+    [[ "$answer" == y || "$answer" == Y ]] || fail "Installation cancelled."
+fi
+
+# -------------------- Install application --------------------
+stage "Service account and directories"
+if ! getent group "$BACKUP_GROUP" >/dev/null; then
+    groupadd --system "$BACKUP_GROUP"
+fi
+if [[ "$REUSE_USER" == no ]]; then
+    useradd -r -s /bin/bash -g "$BACKUP_GROUP" "$BACKUP_USER"
+fi
+install -d -m 0755 -o root -g root "$BASE_DIR"
+install -d -m 0700 -o root -g root "$METADATA_DIR"
+# Record an incomplete installation early so failed runs cannot silently retry.
+printf 'INSTALL_STATUS=incomplete\n' > "$METADATA_DIR/install.conf"
+chmod 0600 "$METADATA_DIR/install.conf"
+
+stage "Application files"
+cp -R -- "$SOURCE_DIR/." "$BASE_DIR/"
+for directory in devices db log pid; do
+    install -d -m 0770 -o "$BACKUP_USER" -g "$BACKUP_GROUP" "$BASE_DIR/$directory"
+done
+install -d -m 0700 -o "$BACKUP_USER" -g "$BACKUP_GROUP" "$BASE_DIR/.keystore"
+
+stage "Ownership and permissions"
+# Keep the original service-account ownership model, but distinguish files
+# from directories and restrict web access to the paths shared by the UI.
+chown -R "$BACKUP_USER:$BACKUP_GROUP" "$BASE_DIR"
+chown root:root "$BASE_DIR"
+chmod 0755 "$BASE_DIR"
+find "$BASE_DIR" -mindepth 1 -type d -exec chmod 0770 {} +
+find "$BASE_DIR" -type f -exec chmod 0660 {} +
+chmod 0700 "$BASE_DIR/.keystore"
+find "$BASE_DIR" -maxdepth 1 -type f -name '*.py' -exec chmod 0740 {} +
+chmod 0700 "$BASE_DIR/passwd.sh"
+for directory in devices ui redirect; do
+    chown -R "$BACKUP_USER:$WEB_GROUP" "$BASE_DIR/$directory"
+    find "$BASE_DIR/$directory" -type d -exec chmod 2770 {} +
+    find "$BASE_DIR/$directory" -type f -exec chmod 0660 {} +
+done
+chown "$BACKUP_USER:$WEB_GROUP" "$BASE_DIR/log"
+chmod 2770 "$BASE_DIR/log"
+# SQLite and keys remain private to the backend, as in the original installer.
+
+as_backup() {
+    runuser -u "$BACKUP_USER" -- "$@"
+}
+
+stage "Database initialization"
+for database in main ui; do
+    [[ ! -e "$BASE_DIR/db/$database.db" ]] || fail "Unexpected existing database: $database.db"
+    as_backup sqlite3 -bail "$BASE_DIR/db/$database.db" < "$INSTALL_DIR/${database}db.txt"
+    [[ $(as_backup sqlite3 "$BASE_DIR/db/$database.db" 'PRAGMA integrity_check;') == ok ]] || fail "Database integrity check failed: $database"
+    chmod 0660 "$BASE_DIR/db/$database.db"
+done
+
+stage "API TLS certificate"
+#------------- Generate self-signed API certificate -------------
+# OpenSSL runs as the service account; root supplies the configuration on stdin.
+as_backup openssl req -x509 -nodes -config /dev/stdin -days 3650 \
+    -newkey rsa:2048 -keyout "$BASE_DIR/.keystore/f5backup.key" \
+    -out "$BASE_DIR/.keystore/f5backup.crt" < "$INSTALL_DIR/openssl.cnf"
+chown "$BACKUP_USER:$BACKUP_GROUP" "$BASE_DIR/.keystore/f5backup.key" "$BASE_DIR/.keystore/f5backup.crt"
+chmod 0400 "$BASE_DIR/.keystore/f5backup.key" "$BASE_DIR/.keystore/f5backup.crt"
+
+stage "Python virtual environment"
+# The application root is root-owned; create the venv directory for its owner.
+install -d -m 0750 -o "$BACKUP_USER" -g "$BACKUP_GROUP" "$VENV_DIR"
+as_backup "$PYTHON_BIN" -m venv "$VENV_DIR"
+as_backup "$VENV_PYTHON" -m pip --version
+as_backup "$VENV_PYTHON" -m pip install -r "$BASE_DIR/requirements.txt"
+as_backup "$VENV_PYTHON" -m pip check
+
+stage "Backup encryption key"
+as_backup "$VENV_PYTHON" - "$BASE_DIR" <<'PYTHON'
+import sys
+from pathlib import Path
+
+base_dir = Path(sys.argv[1])
+sys.path.insert(0, str(base_dir))
+from lib.EncryptionManager import EncryptionManager
+
+EncryptionManager.generate_key(str(base_dir / '.keystore' / 'backup.key'))
+PYTHON
+[[ -s "$BASE_DIR/.keystore/backup.key" ]] || fail "Backup key generation failed."
+chmod 0600 "$BASE_DIR/.keystore/backup.key"
+
+# -------------------- Systemd --------------------
+stage "Systemd unit configuration"
+printf '%s\n' "$APP_VERSION" > "$BASE_DIR/VERSION"
+chown root:root "$BASE_DIR/VERSION"
+chmod 0644 "$BASE_DIR/VERSION"
+for unit in "${UNITS[@]}"; do
+    sed -e "s|%working_directory%|$BASE_DIR|g" \
+        -e "s|%backup_user%|$BACKUP_USER|g" \
+        -e "s|%backup_group%|$BACKUP_GROUP|g" \
+        -e "s|%python_bin%|$VENV_PYTHON|g" \
+        "$INSTALL_DIR/systemd/$unit" > "$UNIT_DIR/$unit"
+
+    chmod 0644 "$UNIT_DIR/$unit"
+    chown root:root "$UNIT_DIR/$unit"
+done
+
+systemd-analyze verify "${UNITS[@]/#/$UNIT_DIR/}"
 systemctl daemon-reload
 systemctl enable --now f5backup-api.service
-sysetmctl enable --now f5backup.timer
+systemctl enable --now f5backup.timer
 
-#********************** ALL DONE ***********************
-echo -e "\
-Installation completed.
+stage "Installation validation"
+systemctl is-active --quiet f5backup-api.service
+systemctl is-active --quiet f5backup.timer
+systemctl is-enabled --quiet f5backup-api.service
+systemctl is-enabled --quiet f5backup.timer
 
-If iptables is enabled, rules may need to be added for
-web services.
-"
+stage "Installation metadata"
+# Root-controlled metadata, separate from the service-owned application files.
+# Values are data, not shell code; future update.sh should parse rather than source.
+{
+    printf '%s=%s\n' \
+        INSTALL_STATUS complete \
+        INSTALL_VERSION "$APP_VERSION" \
+        CURRENT_VERSION "$APP_VERSION" \
+        INSTALL_DATE "$(date -u +%FT%TZ)" \
+        BASE_DIR "$BASE_DIR" \
+        BACKUP_USER "$BACKUP_USER" \
+        BACKUP_GROUP "$BACKUP_GROUP" \
+        WEB_GROUP "$WEB_GROUP" \
+        PYTHON_BIN "$PYTHON_BIN" \
+        VENV_DIR "$VENV_DIR" \
+        WEB_CONFIG_MANAGED no
+} > "$METADATA_DIR/install.conf.tmp"
+chmod 0600 "$METADATA_DIR/install.conf.tmp"
+mv -- "$METADATA_DIR/install.conf.tmp" "$METADATA_DIR/install.conf"
+
+stage "Installation completed"
+printf 'Application: %s\nMetadata: %s/install.conf\n' "$BASE_DIR" "$METADATA_DIR"
+cat <<'NEXT'
+The API service and backup timer are enabled and active.
+
+Remaining administrator actions:
+  - Configure the web server using the F5Backup deployment documentation.
+  - Verify PHP PDO SQLite in the actual web runtime.
+  - Configure web TLS, firewall and SELinux/AppArmor policy as appropriate.
+  - Verify UI access, configure backup credentials and test a backup.
+
+No web server or PHP configuration has been modified.
+NEXT

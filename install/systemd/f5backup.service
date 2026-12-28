@@ -8,10 +8,10 @@ After=network-online.target
 Type=oneshot
 
 User=%backup_user%
-Group=users
+Group=%backup_group%
 WorkingDirectory=%working_directory%
 
-ExecStart=/usr/bin/flock --nonblock %working_directory%/f5backup.lock %working_directory%/.venv_f5backup/bin/python3 %working_directory%/f5backup.py
+ExecStart=/usr/bin/flock --nonblock %working_directory%/pid/f5backup.lock %python_bin% %working_directory%/f5backup.py
 
 TimeoutStartSec=4h
 
