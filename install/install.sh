@@ -263,7 +263,7 @@ done
 stage "API TLS certificate"
 #------------- Generate self-signed API certificate -------------
 # OpenSSL runs as the service account; root supplies the configuration on stdin.
-as_backup openssl req -x509 -nodes \
+openssl req -x509 -nodes \
     -config "$INSTALL_DIR/openssl.cnf" \
     -days 3650 \
     -newkey rsa:3072 \
