@@ -357,7 +357,7 @@ PYTHON
     systemctl is-enabled --quiet f5backup.timer
 
     stage "Installation completed"
-    sed -i 's/^INSTALL_STATUS=incomplete$/INSTALL_STATUS=complete/' \ "$METADATA_DIR/install.conf"
+    sed -i 's/^INSTALL_STATUS=incomplete$/INSTALL_STATUS=complete/' "$METADATA_DIR/install.conf"
     printf 'Application: %s\nMetadata: %s/install.conf\n' "$BASE_DIR" "$METADATA_DIR"
     cat <<'NEXT'
 The API service and backup timer are enabled and active.
