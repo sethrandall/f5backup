@@ -9,7 +9,7 @@ BASE_DIR=/opt/f5backup
 BACKUP_USER=f5backup
 BACKUP_GROUP=f5backup
 WEB_GROUP=www-data
-PYTHON_BIN=python3.15
+PYTHON_INTERPRETER=python3.15
 APP_VERSION=""
 NON_INTERACTIVE=no
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -65,7 +65,7 @@ while (( $# )); do
         --backup-user) variable=BACKUP_USER ;;
         --backup-group) variable=BACKUP_GROUP ;;
         --web-group) variable=WEB_GROUP ;;
-        --python) variable=PYTHON_BIN ;;
+        --python) variable=PYTHON_INTERPRETER ;;
         --version) variable=APP_VERSION ;;
         *) fail "Unknown option: $1 (see --help)" ;;
     esac
@@ -100,7 +100,7 @@ if [[ "$NON_INTERACTIVE" == no ]]; then
     prompt BACKUP_USER "Backup service user"
     prompt BACKUP_GROUP "Backup service group"
     prompt WEB_GROUP "Web/PHP runtime group"
-    prompt PYTHON_BIN "Python interpreter"
+    prompt PYTHON_INTERPRETER "Python interpreter"
     if [[ -z "$APP_VERSION" ]]; then
         prompt APP_VERSION "Application release version"
     fi
@@ -123,16 +123,17 @@ stage "Prerequisite validation"
 for command in sqlite3 openssl systemctl systemd-analyze runuser getent id useradd groupadd install find sed realpath stat; do
     command -v "$command" >/dev/null || fail "Required command not found: $command"
 done
-PYTHON_BIN=$(command -v "$PYTHON_BIN") || fail "Python interpreter not found."
+PYTHON_BIN=$(command -v "$PYTHON_INTERPRETER") || fail "Python interpreter not found."
 PYTHON_BIN=$(realpath -e -- "$PYTHON_BIN")
 [[ "$PYTHON_BIN" =~ ^/[a-zA-Z0-9._/-]+$ ]] || fail "Unsupported Python interpreter path."
-"$PYTHON_BIN" -c 'import sys; sys.exit((3, 10) <= sys.version_info[:2] <= (3, 15))' || fail "This installer requires Python 3.15."
+"$PYTHON_BIN" -c 'import sys; sys.exit( not (3, 10) <= sys.version_info[:2] <= (3, 15))' || fail "This installer requires Python 3.15."
 "$PYTHON_BIN" -c 'import venv' || fail "Python venv is unavailable. Install the appropriate venv package."
 "$PYTHON_BIN" -c 'import ensurepip' || fail "Python ensurepip is unavailable. Install the appropriate venv/ensurepip package."
 "$PYTHON_BIN" --version
+echo -n "sqlite3 "
 sqlite3 --version
-VENV_DIR="$BASE_DIR/.venv_$PYTHON_BIN"
-VENV_PYTHON="$VENV_DIR/bin/$PYTHON_BIN"
+VENV_DIR="$BASE_DIR/.venv_$PYTHON_INTERPRETER"
+VENV_PYTHON="$VENV_DIR/bin/$PYTHON_INTERPRETER"
 
 # PHP CLI is only a proxy for the web runtime; it may not be installed.
 if command -v php >/dev/null; then
@@ -153,6 +154,7 @@ for unit in "${UNITS[@]}"; do
     [[ -s "$INSTALL_DIR/systemd/$unit" ]] || fail "Missing systemd template: $unit"
 done
 [[ -z $(find "$SOURCE_DIR" -type l -print -quit) ]] || fail "Unexpected symbolic link in release source."
+echo "Validation passed..."
 
 stage "Fresh installation safety checks"
 BASE_DIR=$(realpath -m -- "$BASE_DIR")
@@ -196,6 +198,7 @@ if getent passwd "$BACKUP_USER" >/dev/null; then
 else
     [[ -x /bin/bash ]] || fail "Missing /bin/bash."
 fi
+echo "safety checks passed..."
 
 stage "Installation summary"
 printf '%-24s %s\n' 'Release:' "$APP_VERSION" 'Application directory:' "$BASE_DIR" 'Backup user:' "$BACKUP_USER" 'Backup group:' "$BACKUP_GROUP" 'Web group:' "$WEB_GROUP" 'Python:' "$PYTHON_BIN" 'Virtual environment:' "$VENV_DIR" 'Metadata:' "$METADATA_DIR/install.conf" 'Web configuration:' 'Manual (not modified)'
