@@ -126,13 +126,13 @@ done
 PYTHON_BIN=$(command -v "$PYTHON_BIN") || fail "Python interpreter not found."
 PYTHON_BIN=$(realpath -e -- "$PYTHON_BIN")
 [[ "$PYTHON_BIN" =~ ^/[a-zA-Z0-9._/-]+$ ]] || fail "Unsupported Python interpreter path."
-"$PYTHON_BIN" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 15))' || fail "This installer requires Python 3.15."
+"$PYTHON_BIN" -c 'import sys; sys.exit((3, 10) <= sys.version_info[:2] <= (3, 15))' || fail "This installer requires Python 3.15."
 "$PYTHON_BIN" -c 'import venv' || fail "Python venv is unavailable. Install the appropriate venv package."
 "$PYTHON_BIN" -c 'import ensurepip' || fail "Python ensurepip is unavailable. Install the appropriate venv/ensurepip package."
 "$PYTHON_BIN" --version
 sqlite3 --version
-VENV_DIR="$BASE_DIR/.venv_f5backup315"
-VENV_PYTHON="$VENV_DIR/bin/python3.15"
+VENV_DIR="$BASE_DIR/.venv_$PYTHON_BIN"
+VENV_PYTHON="$VENV_DIR/bin/$PYTHON_BIN"
 
 # PHP CLI is only a proxy for the web runtime; it may not be installed.
 if command -v php >/dev/null; then
