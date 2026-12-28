@@ -20,8 +20,8 @@ METADATA_DIR=/etc/f5backup
 UNIT_DIR=/etc/systemd/system
 UNITS=(f5backup-api.service f5backup.service f5backup.timer)
 STAGE="argument parsing"
-MAKE_CLEAN=false
-FORCE=false
+MAKE_CLEAN=no
+FORCE=no
 declare -A PROVIDED=()
 
 fail() {
@@ -418,7 +418,7 @@ make_clean() {
         incomplete)
             ;;
         complete)
-            [[ "$FORCE" == true ]] \
+            [[ "$FORCE" == "yes" ]] \
                 || fail "Installation is complete. Use --makeclean --force to remove it."
             ;;
         *)
