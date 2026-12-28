@@ -20,6 +20,8 @@ METADATA_DIR=/etc/f5backup
 UNIT_DIR=/etc/systemd/system
 UNITS=(f5backup-api.service f5backup.service f5backup.timer)
 STAGE="argument parsing"
+MAKE_CLEAN=false
+FORCE=false
 declare -A PROVIDED=()
 
 fail() {
@@ -36,7 +38,7 @@ stage() {
     printf '\n--- %s ---\n' "$STAGE"
 }
 
-trap 'printf "ERROR: %s failed at line %s (exit %s). Installation may be incomplete. Inspect before retrying.\n" "$STAGE" "$LINENO" "$?" >&2' ERR
+trap 'printf "ERROR: %s failed at line %s (exit %s). Installation may be incomplete. Inspect before retrying.\n\nTo remove the incomplete installation, run:\n\n    %s --makeclean" "$STAGE" "$LINENO" "$?" "$0" >&2' ERR
 
 usage() {
     cat <<'HELP'
@@ -51,6 +53,9 @@ Fresh installation only. Existing installations will not be overwritten.
   --python COMMAND      Python interpreter (default python3.15)
   --version VERSION     Release version, if no VERSION file is supplied
   --non-interactive     Use supplied values and defaults without prompting
+  --makeclean           Remove an incomplete F5Backup installation
+  --force               Allow removal of a completed installation when
+                        used with --makeclean
   --help                Show this help
 
 No web server, PHP configuration, firewall or SELinux policy is modified.
@@ -67,6 +72,8 @@ while (( $# )); do
         --web-group) variable=WEB_GROUP ;;
         --python) variable=PYTHON_INTERPRETER ;;
         --version) variable=APP_VERSION ;;
+        --makeclean) MAKE_CLEAN=yes; shift; continue ;;
+        --force)FORCE=yes;shift; continue ;;
         *) fail "Unknown option: $1 (see --help)" ;;
     esac
     [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "Missing value for $1"
@@ -75,7 +82,18 @@ while (( $# )); do
     shift 2
 done
 
+if [[ "$FORCE" == yes && "$MAKE_CLEAN" != yes ]]; then
+    fail "--force can only be used with --makeclean."
+fi
+
 [[ $EUID -eq 0 ]] || fail "Run as root or with sudo."
+
+#------------- Check for cleanup operation -------------
+
+if [[ "$MAKE_CLEAN" == yes ]]; then
+    make_clean
+    exit 0
+fi
 
 # -------------------- Collect configuration --------------------
 if [[ -z "$APP_VERSION" && -f "$SCRIPT_DIR/VERSION" ]]; then
@@ -207,6 +225,25 @@ if [[ "$NON_INTERACTIVE" == no ]]; then
     [[ "$answer" == y || "$answer" == Y ]] || fail "Installation cancelled."
 fi
 
+stage "Installation metadata"
+# Root-controlled metadata, separate from the service-owned application files.
+# Values are data, not shell code; future update.sh should parse rather than source.
+{
+    printf '%s=%s\n' \
+        INSTALL_STATUS incomplete \
+        INSTALL_VERSION "$APP_VERSION" \
+        CURRENT_VERSION "$APP_VERSION" \
+        INSTALL_DATE "$(date -u +%FT%TZ)" \
+        BASE_DIR "$BASE_DIR" \
+        BACKUP_USER "$BACKUP_USER" \
+        BACKUP_GROUP "$BACKUP_GROUP" \
+        WEB_GROUP "$WEB_GROUP" \
+        PYTHON_BIN "$PYTHON_BIN" \
+        VENV_DIR "$VENV_DIR" \
+        WEB_CONFIG_MANAGED no
+} > "$METADATA_DIR/install.conf"
+chmod 0600 "$METADATA_DIR/install.conf"
+
 # -------------------- Install application --------------------
 stage "Service account and directories"
 if ! getent group "$BACKUP_GROUP" >/dev/null; then
@@ -321,27 +358,8 @@ systemctl is-active --quiet f5backup.timer
 systemctl is-enabled --quiet f5backup-api.service
 systemctl is-enabled --quiet f5backup.timer
 
-stage "Installation metadata"
-# Root-controlled metadata, separate from the service-owned application files.
-# Values are data, not shell code; future update.sh should parse rather than source.
-{
-    printf '%s=%s\n' \
-        INSTALL_STATUS complete \
-        INSTALL_VERSION "$APP_VERSION" \
-        CURRENT_VERSION "$APP_VERSION" \
-        INSTALL_DATE "$(date -u +%FT%TZ)" \
-        BASE_DIR "$BASE_DIR" \
-        BACKUP_USER "$BACKUP_USER" \
-        BACKUP_GROUP "$BACKUP_GROUP" \
-        WEB_GROUP "$WEB_GROUP" \
-        PYTHON_BIN "$PYTHON_BIN" \
-        VENV_DIR "$VENV_DIR" \
-        WEB_CONFIG_MANAGED no
-} > "$METADATA_DIR/install.conf.tmp"
-chmod 0600 "$METADATA_DIR/install.conf.tmp"
-mv -- "$METADATA_DIR/install.conf.tmp" "$METADATA_DIR/install.conf"
-
 stage "Installation completed"
+sed -i 's/^INSTALL_STATUS=incomplete$/INSTALL_STATUS=complete/' \ "$METADATA_DIR/install.conf"
 printf 'Application: %s\nMetadata: %s/install.conf\n' "$BASE_DIR" "$METADATA_DIR"
 cat <<'NEXT'
 The API service and backup timer are enabled and active.
@@ -354,3 +372,183 @@ Remaining administrator actions:
 
 No web server or PHP configuration has been modified.
 NEXT
+
+
+#------------- Remove existing installation -------------
+
+make_clean() {
+
+    local metadata_file="$METADATA_DIR/install.conf"
+    local install_status
+    local clean_base_dir
+    local unit
+    local unit_state
+    local response
+
+    local clean_units=(
+        f5backup.timer
+        f5backup.service
+        f5backup-api.service
+    )
+
+    echo
+    echo "F5Backup Installation Cleanup"
+    echo "--------------------------------------------------"
+
+    # Validate installation metadata.
+    [[ -d "$METADATA_DIR" && ! -L "$METADATA_DIR" ]] \
+        || fail "Installation metadata directory not found or invalid."
+
+    [[ -f "$metadata_file" && ! -L "$metadata_file" ]] \
+        || fail "Installation metadata file not found or invalid."
+
+    [[ "$(stat -c '%u:%a' "$METADATA_DIR")" == "0:700" ]] \
+        || fail "Installation metadata directory has unsafe ownership or permissions."
+
+    [[ "$(stat -c '%u:%a' "$metadata_file")" == "0:600" ]] \
+        || fail "Installation metadata file has unsafe ownership or permissions."
+
+    # Read installation information.
+    install_status=$(sed -n 's/^INSTALL_STATUS=//p' "$metadata_file")
+    clean_base_dir=$(sed -n 's/^BASE_DIR=//p' "$metadata_file")
+
+    # Validate installation status.
+    case "$install_status" in
+        incomplete)
+            ;;
+        complete)
+            [[ "$FORCE" == true ]] \
+                || fail "Installation is complete. Use --makeclean --force to remove it."
+            ;;
+        *)
+            fail "Unknown or invalid installation status."
+            ;;
+    esac
+
+    # Validate application directory.
+    [[ -n "$clean_base_dir" && "$clean_base_dir" == /* ]] \
+        || fail "Invalid application directory in installation metadata."
+
+    [[ "$clean_base_dir" == "$(realpath -m -- "$clean_base_dir")" ]] \
+        || fail "Application directory is not a canonical path."
+
+    [[ "$clean_base_dir" =~ ^/[a-zA-Z0-9._/-]+$ ]] \
+        || fail "Application directory contains invalid characters."
+
+    # Prevent removal of critical system directories.
+    case "$clean_base_dir" in
+        /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/media|/mnt|\
+        /opt|/proc|/root|/run|/sbin|/srv|/sys|/tmp|/usr|/var)
+            fail "Refusing to remove a protected system directory."
+            ;;
+    esac
+
+    # Protect the repository and installation metadata.
+    [[ "$clean_base_dir" != "$REPO_DIR" && \
+       "$REPO_DIR" != "$clean_base_dir/"* ]] \
+        || fail "Cleanup would remove the release repository."
+
+    [[ "$clean_base_dir" != "$METADATA_DIR" && \
+       "$METADATA_DIR" != "$clean_base_dir/"* && \
+       "$clean_base_dir" != "$METADATA_DIR/"* ]] \
+        || fail "Application and metadata directories overlap."
+
+    if [[ -e "$clean_base_dir" || -L "$clean_base_dir" ]]; then
+        [[ -d "$clean_base_dir" && ! -L "$clean_base_dir" ]] \
+            || fail "Application path is not a regular directory."
+    fi
+
+    # Display cleanup summary.
+    echo
+    echo "Installation status:   $install_status"
+    echo "Application directory: $clean_base_dir"
+    echo "Metadata directory:    $METADATA_DIR"
+    echo
+    echo "The following resources will be removed:"
+    echo "    F5Backup application directory"
+    echo "    F5Backup installation metadata"
+    echo "    F5Backup systemd services and timer"
+    echo
+    echo "User accounts, groups, system dependencies, and"
+    echo "web server configurations will be retained."
+    echo
+
+    if [[ "$install_status" == "complete" ]]; then
+        echo "WARNING: This is a completed installation."
+        echo "All backups, databases, encryption keys, configuration,"
+        echo "certificate records, and logs within the application"
+        echo "directory will be permanently deleted."
+        echo
+    fi
+
+    # Request confirmation unless running unattended.
+    if [[ "$NON_INTERACTIVE" != true ]]; then
+        read -r -p "Proceed with cleanup? [y/N]: " response
+
+        case "$response" in
+            y|Y|yes|YES)
+                ;;
+            *)
+                echo "Cleanup cancelled."
+                return 0
+                ;;
+        esac
+    fi
+
+    # Stop systemd units.
+    echo
+    echo "Stopping F5Backup services."
+
+    for unit in "${clean_units[@]}"; do
+        unit_state=$(systemctl show "$unit" \
+            --property=LoadState --value)
+
+        if [[ "$unit_state" != "not-found" ]]; then
+            systemctl stop "$unit" \
+                || fail "Failed to stop $unit."
+        fi
+    done
+
+    # Disable and remove installed systemd units.
+    echo "Removing F5Backup systemd units."
+
+    for unit in "${clean_units[@]}"; do
+        if [[ -f "$UNIT_DIR/$unit" ]]; then
+            systemctl disable "$unit" \
+                || fail "Failed to disable $unit."
+
+            rm -f -- "$UNIT_DIR/$unit" \
+                || fail "Failed to remove $unit."
+        fi
+    done
+
+    systemctl daemon-reload \
+        || fail "Failed to reload systemd."
+
+    # Remove application directory.
+    if [[ -d "$clean_base_dir" ]]; then
+        echo "Removing application directory: $clean_base_dir"
+
+        rm -rf --one-file-system -- "$clean_base_dir" \
+            || fail "Failed to remove application directory."
+
+        [[ ! -e "$clean_base_dir" ]] \
+            || fail "Application directory was not completely removed."
+    fi
+
+    # Remove installation metadata last.
+    echo "Removing installation metadata."
+
+    rm -f -- "$metadata_file" \
+        || fail "Failed to remove installation metadata."
+
+    rmdir -- "$METADATA_DIR" \
+        || fail "Failed to remove metadata directory."
+
+    echo
+    echo "Cleanup completed successfully."
+    echo
+    echo "Existing users and groups have been retained."
+    echo "F5Backup can now be reinstalled."
+    echo
+}
