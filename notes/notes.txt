@@ -6,5 +6,5 @@ Remove db file option config file
 
 
 admin password reset
-'$2a$12$3rYrrUoe62DkIgvZUE6UJOFuIkVPirH8k8oL8Cj74QBDrb7Gy8fFi'
-echo "UPDATE ADMIN SET HASH = '\$2a\$12\$3rYrrUoe62DkIgvZUE6UJOFuIkVPirH8k8oL8Cj74QBDrb7Gy8fFi'  WHERE ID = 1;" | sqlite3 ../db/ui.db
+'$2a$12$69ddqLRKGRxAYeJNugTzFuNb3zX9T6vV7kHAjl2nIP1xJxQKNQQ3S'
+echo "UPDATE ADMIN SET HASH = '\$2a\$12\$69ddqLRKGRxAYeJNugTzFuNb3zX9T6vV7kHAjl2nIP1xJxQKNQQ3S'  WHERE ID = 1;" | sqlite3 ../db/ui.db
