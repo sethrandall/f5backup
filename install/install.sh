@@ -229,6 +229,7 @@ main() {
     stage "Installation metadata"
     # Root-controlled metadata, separate from the service-owned application files.
     # Values are data, not shell code; future update.sh should parse rather than source.
+    install -d -m 0700 -o root -g root "$METADATA_DIR"
     {
         printf '%s=%s\n' \
             INSTALL_STATUS incomplete \
@@ -254,10 +255,6 @@ main() {
         useradd -r -s /bin/bash -g "$BACKUP_GROUP" "$BACKUP_USER"
     fi
     install -d -m 0755 -o root -g root "$BASE_DIR"
-    install -d -m 0700 -o root -g root "$METADATA_DIR"
-    # Record an incomplete installation early so failed runs cannot silently retry.
-    printf 'INSTALL_STATUS=incomplete\n' > "$METADATA_DIR/install.conf"
-    chmod 0600 "$METADATA_DIR/install.conf"
 
     stage "Application files"
     cp -R -- "$SOURCE_DIR/." "$BASE_DIR/"
