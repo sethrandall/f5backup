@@ -1,14 +1,28 @@
 ####################################################################
-# F5backup openssl config
+# F5Backup API OpenSSL configuration
 ####################################################################
+
 [ req ]
-default_bits            = 2048
+default_bits            = 3072
 default_md              = sha256
 prompt                  = no
 encrypt_key             = no
-default_keyfile         = privkey.pem
-distinguished_name = dn
+distinguished_name      = dn
+x509_extensions         = v3_server
 
 [ dn ]
-O = f5backup
-CN = f5backup.localhost
+O                       = F5Backup
+CN                      = f5backup.localhost
+
+[ v3_server ]
+basicConstraints        = critical, CA:FALSE
+keyUsage                = critical, digitalSignature, keyEncipherment
+extendedKeyUsage        = serverAuth
+subjectAltName          = @alt_names
+subjectKeyIdentifier    = hash
+
+[ alt_names ]
+DNS.1                   = f5backup.localhost
+DNS.2                   = localhost
+IP.1                    = 127.0.0.1
+IP.2                    = ::1

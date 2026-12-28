@@ -132,7 +132,7 @@ PYTHON_BIN=$(realpath -e -- "$PYTHON_BIN")
 "$PYTHON_BIN" --version
 echo -n "sqlite3 "
 sqlite3 --version
-VENV_DIR="$BASE_DIR/.venv_$PYTHON_INTERPRETER"
+VENV_DIR="$BASE_DIR/.venv_${PYTHON_INTERPRETER//./}"
 VENV_PYTHON="$VENV_DIR/bin/$PYTHON_INTERPRETER"
 
 # PHP CLI is only a proxy for the web runtime; it may not be installed.
@@ -263,9 +263,12 @@ done
 stage "API TLS certificate"
 #------------- Generate self-signed API certificate -------------
 # OpenSSL runs as the service account; root supplies the configuration on stdin.
-as_backup openssl req -x509 -nodes -config /dev/stdin -days 3650 \
-    -newkey rsa:2048 -keyout "$BASE_DIR/.keystore/f5backup.key" \
-    -out "$BASE_DIR/.keystore/f5backup.crt" < "$INSTALL_DIR/openssl.cnf"
+as_backup openssl req -x509 -nodes \
+    -config "$INSTALL_DIR/openssl.cnf" \
+    -days 3650 \
+    -newkey rsa:3072 \
+    -keyout "$BASE_DIR/.keystore/f5backup.key" \
+    -out "$BASE_DIR/.keystore/f5backup.crt"
 chown "$BACKUP_USER:$BACKUP_GROUP" "$BASE_DIR/.keystore/f5backup.key" "$BASE_DIR/.keystore/f5backup.crt"
 chmod 0400 "$BASE_DIR/.keystore/f5backup.key" "$BASE_DIR/.keystore/f5backup.crt"
 
