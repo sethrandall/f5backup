@@ -22,6 +22,7 @@ include("include/menu.php");
 
 // Get settings from DB
 $dbh->beginTransaction();
+$dbm->beginTransaction();
 
 // Get timeout from DB
 $sth = $dbh->prepare("SELECT VALUE FROM SETTINGS_INT WHERE NAME = 'timeout'");
@@ -35,16 +36,17 @@ $motd = $sth->fetchColumn();
 $sth = null;
 
 // Get Logging level from DB
-$sth = $dbh->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPJOB'");
+$sth = $dbm->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPJOB'");
 $sth->execute();
 $backupjob_log_level = $sth->fetchColumn();
 
-$sth = $dbh->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPD'");
+$sth = $dbm->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPD'");
 $sth->execute();
 $backupd_log_level = $sth->fetchColumn();
 
 // Commit lookups
 $dbh->commit();
+$dbm->commit();
 
 // Update values for post
 $post = 0;
@@ -85,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 		$updates .= "Backup Job Log Level ";
 		$backupjob_log_level = $_POST["backupjob_log_level"];
 		
-		$sth = $dbh->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPJOB'");
+		$sth = $dbm->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPJOB'");
 		$sth->bindParam(1,$_POST["backupjob_log_level"]); 
 		$sth->execute();
 	};
@@ -96,11 +98,12 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 		$updates .= "Backup Daemon Log Level ";
 		$backupd_log_level = $_POST["backupd_log_level"];
 		
-		$sth = $dbh->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPD'");
+		$sth = $dbm->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPD'");
 		$sth->bindParam(1,$_POST["backupd_log_level"]); 
 		$sth->execute();
 	};
 	$dbh->commit();
+	$dbm->commit();
 };
 
 // Build select options for Log Level
@@ -182,4 +185,5 @@ include("include/footer.php");
 
 // Close DB connection
 $dbh = null;
+$dbm = null;
 ?>
