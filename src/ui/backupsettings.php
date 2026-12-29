@@ -28,6 +28,11 @@ foreach ($sth->fetchAll() as $setting) {
 	$setarray[$setting['NAME']] = $setting['VALUE'];
 };
 
+// Get Logging level from DB
+$sth = $dbcore->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPJOB'");
+$sth->execute();
+$backupjob_log_level = $sth->fetchColumn();
+
 // Set vars
 $ucs = $setarray['UCS_ARCHIVE_SIZE'];
 $log = $setarray['LOG_ARCHIVE_SIZE'];
@@ -62,42 +67,59 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 	if (isset($error) ) {$message = "<p class=\"error\">Error: $error</p>";};
 };
 
-
+$logLevel = array (
+	'DEBUG',
+	'INFO',
+	'WARNING',
+	'ERROR',
+	'CRITICAL'
+);
+$jobLogLevel = '';
+foreach ($logLevel as $value) {
+	$select = '';
+	if ($value == $backupjob_log_level) { $select = ' selected'; }
+	$jobLogLevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>\n";
+}
 
 $contents = <<<EOD
 	$message
 	<form action="backupsettings.php"method="post">
-	<table class="pagelet_table">
-	<tr class="pglt_tb_hdr"><td>Backup Setting</td><td>Value</td></tr>
-	<tr class="odd">
-		<td>UCS Archive Size</td>
-		<td><input type="text" name="ucs" size="5" maxlength="5" value="$ucs"></td>
-	</tr>
-	<tr class="even">
-		<td>Log Archive Size</td>
-		<td><input type="text" name="log" size="5" maxlength="5"  value="$log"></td>
-	</tr>
-	<tr class="odd">
-		<td>Backup Time (Hr:Min)</td>
-		<td>
-			<input type="text" name="time_hr" size="2" maxlength="2" style="width: 20px;" value="$time_hr">
-			<strong>:</strong>
-			<input type="text" name="time_min" size="2" maxlength="2" style="width: 20px;" value="$time_min">
-			&nbsp 24Hr Format
-		</td>
-	</tr>
-	<tr class="even">
-		<td>Backup User Name</td>
-		<td><input type="text" name="user" size="15" maxlength="50" value="$user"></td>
-	</tr>
-	<tr class="odd"><td>Backup User Password</td>
-		<td><input type="password" name="password" class="input" maxlength="50" value="nochange"></td>
-	</tr>
-	<tr class="even"><td>Confirm Password</td>
-		<td><input type="password" name="password2" class="input" maxlength="50" value="nochange"></td>
-	</tr>
-	</table>
-	<input type="submit"name="submit"value="Update">
+		<table class="pagelet_table">
+			<tr class="pglt_tb_hdr"><td>Backup Setting</td><td>Value</td></tr>
+			<tr class="odd">
+				<td>UCS Archive Size</td>
+				<td><input type="text" name="ucs" size="5" maxlength="5" value="$ucs"></td>
+			</tr>
+			<tr class="even">
+				<td>Log Archive Size</td>
+				<td><input type="text" name="log" size="5" maxlength="5"  value="$log"></td>
+			</tr>
+			<tr class="odd">
+				<td>Backup Time (Hr:Min)</td>
+				<td>
+					<input type="text" name="time_hr" size="2" maxlength="2" style="width: 20px;" value="$time_hr">
+					<strong>:</strong>
+					<input type="text" name="time_min" size="2" maxlength="2" style="width: 20px;" value="$time_min">
+					&nbsp 24Hr Format
+				</td>
+			</tr>
+			<tr class="even">
+				<td>Backup User Name</td>
+				<td><input type="text" name="user" size="15" maxlength="50" value="$user"></td>
+			</tr>
+			<tr class="odd"><td>Backup User Password</td>
+				<td><input type="password" name="password" class="input" maxlength="50" value="nochange"></td>
+			</tr>
+			<tr class="even"><td>Confirm Password</td>
+				<td><input type="password" name="password2" class="input" maxlength="50" value="nochange"></td>
+			</tr>
+			<tr class="odd"><td>Backup Job Log Level</td>
+				<select name="backupjob_log_level">
+$jobLogLevel
+				</select>
+			</tr>
+		</table>
+		<input type="submit"name="submit"value="Update">
 	</form>\n
 EOD;
 ?>

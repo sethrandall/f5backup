@@ -79,6 +79,16 @@ try {
       $updates .= '"Backup User Password"';
    };
 
+   	// Backup Job Log Level update
+	if ( $_POST["backupjob_log_level"] != $backupjob_log_level ) {
+		$sth = $dbcore->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPJOB'");
+		$sth->bindParam(1,$_POST["backupjob_log_level"]); 
+		$sth->execute();
+
+      $post++;
+		$updates .= '"Backup Job Log Level" ';
+	};
+
    //Reset vars to new (or keep as old) values
    // If exception happens on any item new values  
    // will get thrown out (never makes it here)
@@ -87,6 +97,7 @@ try {
    $time_min = str_pad(intval($_POST["time_min"]),2,'0',STR_PAD_LEFT); 
    $time_hr = str_pad(intval($_POST["time_hr"]),2,'0',STR_PAD_LEFT);
    $user = $_POST["user" ];
+   $backupjob_log_level = $_POST["backupjob_log_level"];
 
    $dbcore->commit();
 } catch (Exception $e) {

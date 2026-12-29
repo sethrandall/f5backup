@@ -36,11 +36,6 @@ $sth->execute();
 $motd = $sth->fetchColumn();
 $sth = null;
 
-// Get Logging level from DB
-$sth = $dbcore->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPJOB'");
-$sth->execute();
-$backupjob_log_level = $sth->fetchColumn();
-
 $sth = $dbcore->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPD'");
 $sth->execute();
 $backupd_log_level = $sth->fetchColumn();
@@ -83,17 +78,6 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 		$sth->execute();
 	};	
 	
-	// Backup Job Log Level update
-	if ( $_POST["backupjob_log_level"] != $backupjob_log_level ) {
-		$post++;
-		$updates .= '"Backup Job Log Level" ';
-		$backupjob_log_level = $_POST["backupjob_log_level"];
-		
-		$sth = $dbcore->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPJOB'");
-		$sth->bindParam(1,$_POST["backupjob_log_level"]); 
-		$sth->execute();
-	};
-
 	// Backup Daemon Log Level update
 	if ( $_POST["backupd_log_level"] != $backupd_log_level ) {
 		$post++;
@@ -116,12 +100,6 @@ $logLevel = array (
 	'ERROR',
 	'CRITICAL'
 );
-$jobLogLevel = '';
-foreach ($logLevel as $value) {
-	$select = '';
-	if ($value == $backupjob_log_level) { $select = ' selected'; }
-	$jobLogLevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>\n";
-}
 
 $daemonLogLevel = '';
 foreach ($logLevel as $value) {
@@ -155,14 +133,6 @@ $contents .= <<<EOD
 			</td>
 		</tr>
 		<tr class="odd">
-			<td>Backup Job Log Level</td>
-			<td>
-				<select name="backupjob_log_level">
-$jobLogLevel
-				</select>
-			</td>
-		</tr>
-		<tr class="even">
 			<td>Backup Daemon Log Level</td>
 			<td>
 				<select name="backupd_log_level">
