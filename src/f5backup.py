@@ -6,8 +6,8 @@ import sys
 import time
 import traceback
 import argparse
-import lib.logsimple as logsimple
 import lib.f5backup_lib as f5backup_lib
+from lib.logsimple import LogSimple
 from lib.reporting import Reports
 from pathlib import Path
 
@@ -114,7 +114,7 @@ def is_backup_time(now: time.struct_time | None = None) -> bool:
     return current_minute == configured_minute
 
 
-def send_report(log: logsimple.LogSimple, job_id) -> None:
+def send_report(log: LogSimple, job_id) -> None:
     """Send the report when enabled and scheduled."""
     report = Reports(log)
 
@@ -137,7 +137,7 @@ def run_backup() -> None:
         logfile = '%s/log/%s-backup.log' % (sys.path[0],date)
         print("sys path3: ",sys.path[0])
         print("logfile: ",logfile)
-        log = logsimple.LogSimple(logfile,max_files=5)
+        log = LogSimple(logfile,max_files=5)
         log.setlevel('DEBUG')
         log.info('---------- Starting backup job. ----------')
     except:

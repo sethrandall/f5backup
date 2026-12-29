@@ -6,7 +6,8 @@ import traceback
 import sqlite3 as sq
 from lib.EncryptionManager import EncryptionManager
 import lib.adauth as adauth
-import lib.logsimple as logsimple
+from lib.logsimple import LogSimple
+   
 
 # Default action for uncaught errors
 def exception_hook(type,value,tb):
@@ -34,7 +35,7 @@ def adauthenicate(user,passwd):
    '''
    # Create logging for authentication
    logfile = '%s/log/auth.log' % sys.path[0]
-   authlog = logsimple.LogSimple(logfile,max_files=5)
+   authlog = LogSimple(logfile,max_files=5)
    authlog.setlevel('INFO')
 
    # Connect to DB

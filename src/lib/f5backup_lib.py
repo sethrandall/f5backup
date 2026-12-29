@@ -22,7 +22,7 @@
 import os
 import sys 
 import time
-import lib.logsimple as logsimple
+from lib.logsimple import LogSimple
 import sqlite3 as sq
 from lib.EncryptionManager import EncryptionManager
 from lib.icontrol_rest import iControlREST
@@ -267,7 +267,7 @@ class _JobFunctions(object):
 #*************************************************************************
 # MAIN 
 #*************************************************************************
-def main(args={}, log: logsimple.LogSimple | None = None):
+def main(args={}, log: LogSimple | None = None):
    date = time.strftime('%Y-%m-%d',time.localtime()) 
    inlog = True if log is not None else False
    # Open new log file. Quit if permission denied.
@@ -276,7 +276,7 @@ def main(args={}, log: logsimple.LogSimple | None = None):
          logfile = '%s/log/%s-backup.log' % (sys.path[0],date)
          print("sys path3: ",sys.path[0])
          print("logfile: ",logfile)
-         log = logsimple.LogSimple(logfile,max_files=5)
+         log = LogSimple(logfile,max_files=5)
          log.setlevel('DEBUG')
          log.info('---------- Starting backup job. ----------')
       except:

@@ -16,13 +16,13 @@ import json
 import requests
 import os
 from urllib.parse import quote
-import lib.logsimple as logsimple
+from lib.logsimple import LogSimple
 
 
 class iControlREST:
     """Interface for communication with an F5 BIG-IP device."""
 
-    def __init__(self, host, username, password, verify_ssl=True, timeout=30, log: logsimple | None = None):
+    def __init__(self, host, username, password, verify_ssl=True, timeout=30, log: LogSimple | None = None):
         """Initialize the device connection parameters."""
         self.host = host
         self.username = username
