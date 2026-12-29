@@ -44,6 +44,11 @@ $server1 = $servers[0]['SERVER'];
 $server2 =  $servers[1]['SERVER'];
 $tls = 0;
 
+// Get Logging Level for Auth
+$sth = $dbcore->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'AUTH'");
+$sth->execute();
+$auth_log_level = $sth->fetchColumn();
+
 // Is TLS set on any server ?
 if ( $servers[0]['TLS'] || $servers[1]['TLS']) {
 	$tls = 1;
@@ -86,6 +91,20 @@ if ( $tls ) {
 	$tlsno = '';
 };
 
+// Build select options for Log Level
+$logLevel = array (
+	'DEBUG',
+	'INFO',
+	'WARNING',
+	'ERROR',
+	'CRITICAL'
+);
+$authLogLevel = '';
+foreach ($logLevel as $value) {
+	$select = '';
+	if ($value == $auth_log_level) { $select = ' selected'; }
+	$authLogLevel .= "\t\t\t\t<option value=\"$value\"$select>$value</option>\n";
+}
 
 // Build site body here and put in var $contents
 $contents = <<<EOD
@@ -100,8 +119,8 @@ $contents = <<<EOD
 		<td>Mode</td>
 		<td>
 			<select name="mode">
-			  <option value="local" $local>Local</option>
-			  <option value="ad" $ad>Active Directory</option>
+				<option value="local" $local>Local</option>
+				<option value="ad" $ad>Active Directory</option>
 			</select>
 		</td>
 	</tr>
@@ -144,6 +163,14 @@ $contents = <<<EOD
 		<td>Confirm Password</td>
 		<td>
 			<input type="password" name="password2" class="input" size="10" maxlength="50" value="nochange">
+		</td>
+	</tr>
+	<tr class="even">
+		<td>Authentication Log Level</td>
+		<td>
+			<select name="auth_log_level">
+$authLogLevel
+			</select>
 		</td>
 	</tr>
 	</table>

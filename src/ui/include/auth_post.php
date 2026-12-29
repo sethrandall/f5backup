@@ -102,6 +102,14 @@ if (!$dbh->beginTransaction()) {
       } else {
          $tls_tmp = 0;
       };
+
+      // Update authentication log level
+      if ($_POST['auth_log_level'] != $auth_log_level) {
+         $sth = $dbcore->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'AUTH'");
+         $sth->bindParam(1,$_POST['auth_log_level']); 
+         $sth->execute();
+         $updates .= '"Authentication Log Level" ';
+      };
       
       //Reset vars to new (or keep as old) values
       // If exception happens on any item new values  
@@ -111,7 +119,8 @@ if (!$dbh->beginTransaction()) {
       $authacct = $_POST['user'];
       $tls = $tls_tmp;
       $server1 = $_POST['server1'];
-      $server2 = $_POST['server2'];   
+      $server2 = $_POST['server2'];
+      $auth_log_level = $_POST['auth_log_level'];
       
       $dbh->commit();
       $dbcore->commit();
