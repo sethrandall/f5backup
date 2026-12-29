@@ -114,9 +114,9 @@ $contents = <<<EOD
 				<td><input type="password" name="password2" class="input" maxlength="50" value="nochange"></td>
 			</tr>
 			<tr class="odd"><td>Backup Job Log Level</td>
-				<select name="backupjob_log_level">
+				<td><select name="backupjob_log_level">
 $jobLogLevel
-				</select>
+				</select></td>
 			</tr>
 		</table>
 		<input type="submit"name="submit"value="Update">
