@@ -22,7 +22,7 @@ import lib.logsimple as logsimple
 class iControlREST:
     """Interface for communication with an F5 BIG-IP device."""
 
-    def __init__(self, host, username, password, verify_ssl=True, timeout=30, log: logsimple.Logger | None = None):
+    def __init__(self, host, username, password, verify_ssl=True, timeout=30, log: logsimple | None = None):
         """Initialize the device connection parameters."""
         self.host = host
         self.username = username
