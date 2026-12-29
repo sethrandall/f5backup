@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 	if ( $_POST["timeout"] != $timeout ) {
 	// Update timeout if value is new
 		$post++;
-		$updates .= "Timeout ";
+		$updates .= '"Timeout" ';
 		$timeout = $_POST["timeout"];
 		
 		// Write new timeout to DB
@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 	if ( $post_motd != $motd ) {
 	// Update motd if value is new
 		$post++;
-		$updates .= "Login Banner ";
+		$updates .= '"Login Banner" ';
 		$motd = $post_motd;
 		
 		$sth = $dbh->prepare("UPDATE MOTD SET MOTD = ? WHERE ID = 1");
@@ -86,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 	// Backup Job Log Level update
 	if ( $_POST["backupjob_log_level"] != $backupjob_log_level ) {
 		$post++;
-		$updates .= "Backup Job Log Level ";
+		$updates .= '"Backup Job Log Level" ';
 		$backupjob_log_level = $_POST["backupjob_log_level"];
 		
 		$sth = $dbcore->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPJOB'");
@@ -97,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 	// Backup Daemon Log Level update
 	if ( $_POST["backupd_log_level"] != $backupd_log_level ) {
 		$post++;
-		$updates .= "Backup Daemon Log Level ";
+		$updates .= '"Backup Daemon Log Level" ';
 		$backupd_log_level = $_POST["backupd_log_level"];
 		
 		$sth = $dbcore->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPD'");
