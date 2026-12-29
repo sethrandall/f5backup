@@ -22,6 +22,7 @@ UNITS=(f5backup-api.service f5backup.service f5backup.timer)
 STAGE="argument parsing"
 MAKE_CLEAN=no
 FORCE=no
+NO_START=no
 declare -A PROVIDED=()
 
 fail() {
@@ -56,6 +57,8 @@ Fresh installation only. Existing installations will not be overwritten.
   --makeclean           Remove an incomplete F5Backup installation
   --force               Allow removal of a completed installation when
                         used with --makeclean
+  --no-start            Install systemd units without enabling or
+                        starting application services or timers.
   --help                Show this help
 
 No web server, PHP configuration, firewall or SELinux policy is modified.
@@ -75,6 +78,7 @@ main() {
             --version) variable=APP_VERSION ;;
             --makeclean) MAKE_CLEAN=yes; shift; continue ;;
             --force)FORCE=yes;shift; continue ;;
+            --no-start) NO_START=yes; shift; continue ;;
             *) fail "Unknown option: $1 (see --help)" ;;
         esac
         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || fail "Missing value for $1"
@@ -347,20 +351,44 @@ PYTHON
 
     systemd-analyze verify "${UNITS[@]/#/$UNIT_DIR/}"
     systemctl daemon-reload
-    systemctl enable --now f5backup-api.service
-    systemctl enable --now f5backup.timer
 
-    stage "Installation validation"
-    systemctl is-active --quiet f5backup-api.service
-    systemctl is-active --quiet f5backup.timer
-    systemctl is-enabled --quiet f5backup-api.service
-    systemctl is-enabled --quiet f5backup.timer
+    if [[ "$NO_START" == "yes" ]]; then
+        echo "Skipping systemd unit start and enable due to --no-start option."
+    else
+        systemctl enable --now f5backup-api.service
+        systemctl enable --now f5backup.timer
 
-    stage "Installation completed"
-    sed -i 's/^INSTALL_STATUS=incomplete$/INSTALL_STATUS=complete/' "$METADATA_DIR/install.conf"
+        stage "Installation validation"
+        systemctl is-active --quiet f5backup-api.service
+        systemctl is-active --quiet f5backup.timer
+        systemctl is-enabled --quiet f5backup-api.service
+        systemctl is-enabled --quiet f5backup.timer
+    fi
+
+    if [[ "$NO_START" == "yes" ]]; then
+        sed -i 's/^INSTALL_STATUS=incomplete$/INSTALL_STATUS=staged/' "$METADATA_DIR/install.conf"
+        stage "Installation staged"
+        cat <<'NEXT'
+The application has been successfully installed and staged.
+
+Systemd units have been installed and validated.
+The API service and backup timer have not been enabled or started.
+Installation finalization must be performed separately.
+
+NEXT
+    else
+        sed -i 's/^INSTALL_STATUS=incomplete$/INSTALL_STATUS=complete/' "$METADATA_DIR/install.conf"
+        stage "Installation completed"
+        cat <<'NEXT'
+The application has been successfully installed.
+
+The API service and backup timer are enabled and active.
+
+NEXT
+    fi
+
     printf 'Application: %s\nMetadata: %s/install.conf\n' "$BASE_DIR" "$METADATA_DIR"
     cat <<'NEXT'
-The API service and backup timer are enabled and active.
 
 Remaining administrator actions:
   - Configure the web server using the F5Backup deployment documentation.
@@ -370,6 +398,7 @@ Remaining administrator actions:
 
 No web server or PHP configuration has been modified.
 NEXT
+
 }
 
 #------------- Remove existing installation -------------
@@ -523,15 +552,15 @@ make_clean() {
     systemctl daemon-reload \
         || fail "Failed to reload systemd."
 
-    # Remove application directory.
+    # Remove application directory contents.
     if [[ -d "$clean_base_dir" ]]; then
-        echo "Removing application directory: $clean_base_dir"
+        echo "Cleaning application directory: $clean_base_dir"
 
-        rm -rf --one-file-system -- "$clean_base_dir" \
-            || fail "Failed to remove application directory."
+        find "$clean_base_dir" -xdev -mindepth 1 -delete \
+            || fail "Failed to clean application directory."
 
-        [[ ! -e "$clean_base_dir" ]] \
-            || fail "Application directory was not completely removed."
+        [[ -z "$(ls -A -- "$clean_base_dir")" ]] \
+            || fail "Application directory was not completely cleaned."
     fi
 
     # Remove installation metadata last.
