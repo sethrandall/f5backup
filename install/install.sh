@@ -152,7 +152,7 @@ main() {
     echo -n "sqlite3 "
     sqlite3 --version
     VENV_DIR="$BASE_DIR/.venv_${PYTHON_INTERPRETER//./}"
-    VENV_PYTHON="$VENV_DIR/bin/$PYTHON_INTERPRETER"
+    VENV_PYTHON="$VENV_DIR/bin/python3"
 
     # PHP CLI is only a proxy for the web runtime; it may not be installed.
     if command -v php >/dev/null; then

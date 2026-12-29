@@ -33,6 +33,16 @@ $sth = $dbh->prepare("SELECT MOTD FROM MOTD WHERE ID = 1");
 $sth->execute();
 $motd = $sth->fetchColumn();
 $sth = null;
+
+// Get Logging level from DB
+$sth = $dbh->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPJOB'");
+$sth->execute();
+$backupjob_log_level = $sth->fetchColumn();
+
+$sth = $dbh->prepare("SELECT LEVEL FROM LOGGING WHERE NAME = 'BACKUPD'");
+$sth->execute();
+$backupd_log_level = $sth->fetchColumn();
+
 // Commit lookups
 $dbh->commit();
 
@@ -69,8 +79,50 @@ if ($_SERVER['REQUEST_METHOD'] == "POST") {
 		$sth->execute();
 	};	
 	
+	// Backup Job Log Level update
+	if ( $_POST["backupjob_log_level"] != $backupjob_log_level ) {
+		$post++;
+		$updates .= "Backup Job Log Level ";
+		$backupjob_log_level = $_POST["backupjob_log_level"];
+		
+		$sth = $dbh->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPJOB'");
+		$sth->bindParam(1,$_POST["backupjob_log_level"]); 
+		$sth->execute();
+	};
+
+	// Backup Daemon Log Level update
+	if ( $_POST["backupd_log_level"] != $backupd_log_level ) {
+		$post++;
+		$updates .= "Backup Daemon Log Level ";
+		$backupd_log_level = $_POST["backupd_log_level"];
+		
+		$sth = $dbh->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPD'");
+		$sth->bindParam(1,$_POST["backupd_log_level"]); 
+		$sth->execute();
+	};
 	$dbh->commit();
 };
+
+// Build select options for Log Level
+$logLevel = array (
+	'DEBUG',
+	'INFO',
+	'WARNING',
+	'ERROR',
+	'CRITICAL'
+);
+$jobLoglevel = '';
+foreach ($logLevel as $value) {
+	$select = '';
+	if ($value == $backupjob_log_level) { $select = ' selected'; }
+	$jobLoglevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>";
+}
+$daemonLogLevel = '';
+foreach ($logLevel as $value) {
+	$select = '';
+	if ($value == $backupd_log_level) { $select = ' selected'; }
+	$daemonLogLevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>";
+}
 
 $contents = '';
 if ( $post > 0 ) { $contents .= "<p>The following items have been updated: $updates</p>"; };
@@ -94,6 +146,22 @@ $contents .= <<<EOD
 			<td>Login Banner</td>
 			<td>
 				<textarea cols="35" rows="10" name="motd">$motd</textarea>
+			</td>
+		</tr>
+		<tr class="odd">
+			<td>Backup Job Log Level</td>
+			<td>
+				<select name="backupjob_log_level">
+$jobLogLevel
+				</select>
+			</td>
+		</tr>
+		<tr class="even">
+			<td>Backup Daemon Log Level</td>
+			<td>
+				<select name="backupd_log_level">
+$daemonLogLevel
+				</select>
 			</td>
 		</tr>
 	</table>
