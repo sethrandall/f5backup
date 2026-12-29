@@ -54,6 +54,7 @@ $updates = '';
 if ($_SERVER['REQUEST_METHOD'] == "POST") {
 
 	$dbh->beginTransaction();
+	$dbm->beginTransaction();
 	
 	// Timeout update
 	if ( $_POST["timeout"] != $timeout ) {
@@ -114,17 +115,18 @@ $logLevel = array (
 	'ERROR',
 	'CRITICAL'
 );
-$jobLoglevel = '';
+$jobLogLevel = '';
 foreach ($logLevel as $value) {
 	$select = '';
 	if ($value == $backupjob_log_level) { $select = ' selected'; }
-	$jobLoglevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>";
+	$jobLogLevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>\n";
 }
+
 $daemonLogLevel = '';
 foreach ($logLevel as $value) {
 	$select = '';
 	if ($value == $backupd_log_level) { $select = ' selected'; }
-	$daemonLogLevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>";
+	$daemonLogLevel .= "\t\t\t\t\t<option value=\"$value\"$select>$value</option>\n";
 }
 
 $contents = '';
