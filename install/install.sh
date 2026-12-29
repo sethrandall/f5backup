@@ -441,7 +441,7 @@ make_clean() {
 
     # Validate installation status.
     case "$install_status" in
-        incomplete)
+        incomplete|staged)
             ;;
         complete)
             [[ "$FORCE" == "yes" ]] \
@@ -509,7 +509,7 @@ make_clean() {
     fi
 
     # Request confirmation unless running unattended.
-    if [[ "$NON_INTERACTIVE" != true ]]; then
+    if [[ "$NON_INTERACTIVE" != no ]]; then
         read -r -p "Proceed with cleanup? [y/N]: " response
 
         case "$response" in
