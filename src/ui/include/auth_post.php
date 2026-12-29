@@ -16,12 +16,18 @@ if (!$dbh->beginTransaction()) {
       };
       
       // Are there any blank fields ?
-      foreach ($_POST as $key => $value) {
-         if ($value == '') {
-            throw new Exception("Inputs cannot be empty! - $key");
-         }
+      if ($_POST['mode'] == 'ad') {
+         $err_msg = '';
+         foreach ($_POST as $key => $value) {
+            if ($value == '') {
+               $err_msg .= "\"$key\" " ;
+            }
+         };
+         if ($err_msg != '') {
+            throw new Exception("The following fields cannot be empty: $err_msg");
+         };
       };
-
+      
       // Update mode
       if ( $mode != $_POST['mode'] ) {
 
