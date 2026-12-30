@@ -118,16 +118,23 @@ if ( isset($_GET["id"]) ) {
 } else {
 // If prama id not present, the show device list
 	$contents = <<<EOD
-	<table class="pagelet_table" id="deviceTable">
-		<tr class="pglt_tb_hdr">
-			<td>
-			<input type="checkbox" name="" value="" checked disabled="disabled">
-			</td>
-			<td>Name</td>
-			<td>IP</td>
-			<td>Status</td>
-		</tr>
 	<form action="devicemod.php" method="get">
+		<table class="pagelet_table" id="deviceTable">
+			<thead>
+				<tr class="pglt_tb_hdr">
+					<th><input type="checkbox" id="selectAll" onclick="toggleAll(this)"></th>
+					<th onclick="sortTable(1)" style="cursor:pointer;">Device Name &#x2195;</th>
+					<th onclick="sortTable(2)" style="cursor:pointer;">IP &#x2195;</th>
+					<th onclick="sortTable(3)" style="cursor:pointer;">Status &#x2195;</th>
+				</tr>
+				<tr class="pglt_tb_filter">
+					<th></th>
+					<th><input type="text" class="col-filter" data-col="1" onkeyup="filterTable()" onkeydown="if(event.key==='Enter') event.preventDefault();" placeholder="Filter Cert..." style="width:95%;"></th>
+					<th><input type="text" class="col-filter" data-col="2" onkeyup="filterTable()" onkeydown="if(event.key==='Enter') event.preventDefault();" placeholder="Filter Device..." style="width:95%;"></th>
+					<th><input type="text" class="col-filter" data-col="3" onkeyup="filterTable()" onkeydown="if(event.key==='Enter') event.preventDefault();" placeholder="Filter CN..." style="width:95%;"></th>
+				</tr>
+			</thead>
+			<tbody>\n
 EOD;
 
 	// loop through array to make device table
@@ -141,19 +148,20 @@ EOD;
 		$class = "even";
 		if ($count & 1 ) {$class = "odd";};
 		$contents .= <<<EOD
-			<tr class="$class">
-				<td><input type="checkbox" name="id[]" value="$id">
-				</td>
-				<td>
-					<a href="devices.php?page=device&id=$id">$name</a>
-				</td>
-				<td>$ip</td>
-				<td>$status</td>
-			</tr> 
+				<tr class="$class">
+					<td><input type="checkbox" name="id[]" value="$id">
+					</td>
+					<td>
+						<a href="devices.php?page=device&id=$id">$name</a>
+					</td>
+					<td>$ip</td>
+					<td>$status</td>
+				</tr> 
 EOD;
 		$count++;
 	};
 	$contents .= <<<EOD
+			</tbody>
 		</table>
 		<input type="submit" name="page" value="Add">
 		<input type="submit" name="page" value="Delete">
