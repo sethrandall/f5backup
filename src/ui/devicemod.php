@@ -32,10 +32,12 @@ switch ( $_GET["page"] ) {
       break;
    case "Enable" :
       include ("include/device_enable.php");
-      break;
+      header("Location: /devices.php"); 
+      die;
    case "Disable" :
       include ("include/device_enable.php");
-      break;
+      header("Location: /devices.php"); 
+      die;
    default:
       // if none, redirect to devices page
       header("Location: /devices.php"); 
