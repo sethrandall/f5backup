@@ -2,9 +2,10 @@
 // Check ID query param, error page if not number
 $ID = $_GET["id"];
 if (is_numeric($ID)) {
+
 	// Get device from DB
 	$sth = $dbcore->prepare("SELECT NAME,ID,IP,CID_TIME,DATE_ADDED,LAST_DATE,
-								VERSION,BUILD,MODEL,HOSTNAME,DEV_TYPE,SERIAL,ACT_PARTITION
+								VERSION,BUILD,MODEL,HOSTNAME,DEV_TYPE,SERIAL,ACT_PARTITION,USERNAME,IS_ENABLED
 								FROM DEVICES WHERE ID = ?");
 	$sth->bindParam(1,$ID); 
 	$sth->execute();
@@ -27,14 +28,41 @@ if (is_numeric($ID)) {
 	$type = $row['DEV_TYPE'];
 	$serial = $row['SERIAL'];
 	$part = $row['ACT_PARTITION'];
-	
+	$user = $row['USERNAME'];
+	$status = $row['IS_ENABLED'] ? 'ENABLED' : 'DISABLED';
+
+	// Is this a POST ?
+	if ($_SERVER['REQUEST_METHOD'] == "POST") {
+		$updates = '';
+		$post = 0;
+
+		include("include/device_single_post.php");
+
+		// Was anything updated -- Do something about errors
+		if ( $post > 0 ) { 
+			$message .= "<p>The following items have been updated: $updates</p>"; 
+		} else {
+			$message .= "<p>No settings where updated.</p>";
+		};
+
+		//Was there any errors /
+		if (isset($error) ) {$message = "<p class=\"error\">Error: $error</p>";};
+	};
+
+	$deviceStatus = '';
+	foreach (array ( 0=>'DISABLED', 1=>'ENABLED') as $key, $value) {
+		$select = '';
+		if ($value == $status) { $select = ' selected'; }
+		$deviceStatus .= "\t\t\t\t\t<option value=\"$key\"$select>$value</option>\n";
+	}
+
 	$contents = <<<EOD
 <table class="pagelet_table">
 	<tr class="pglt_tb_hdr">
-		<td>IP Address</td><td>Hostname on Device</td><td>Date Added to DB</td><!-- <td>Backup Status</td> -->
+		<td>IP Address</td><td>Hostname on Device</td><td>Date Added to DB</td>
 	</tr>
 	<tr class="odd">
-		<td>$ip</td><td>$host</td><td>$date_added</td><!-- <td>$status</td> -->
+		<td>$ip</td><td>$host</td><td>$date_added</td>
 	</tr>
 </table>
 <br />
@@ -68,6 +96,29 @@ if (is_numeric($ID)) {
 		<td>$cid</td><td>$last_date</td>
 	</tr>
 </table>
+<br />
+<strong>Backup Settings</strong>
+<form action="device_single.php"method="post">
+	<table class="pagelet_table">
+		<tr class="pglt_tb_hdr"><td>Backup Setting</td><td>Value</td></tr>
+			<tr class="odd"><td>Backup Job Log Level</td>
+				<td><select name="device_status">
+$deviceStatus
+				</select></td>
+			</tr>
+			<tr class="even">
+				<td>Backup User Name</td>
+				<td><input type="text" name="user" size="15" maxlength="50" value="$user"></td>
+			</tr>
+			<tr class="odd"><td>Backup User Password</td>
+				<td><input type="password" name="password" class="input" maxlength="50" value="nochange"></td>
+			</tr>
+			<tr class="even"><td>Confirm Password</td>
+				<td><input type="password" name="password2" class="input" maxlength="50" value="nochange"></td>
+			</tr>
+		</table>
+		<input type="submit"name="submit"value="Update">
+	</form>
 <br />\n
 EOD;
 //		<td>Hostname (on box)</td><td>$host</td>

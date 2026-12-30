@@ -48,37 +48,6 @@ try {
       $updates .= '"Backup Time" ';
    };
 
-   // Update backup user
-   if ($user != $_POST["user"]) {
-      $sth = $dbcore->prepare("UPDATE BACKUP_USER SET NAME = ? WHERE ID = '0'");
-      $sth->bindParam(1,$_POST["user"]); 
-      $sth->execute();
-      $post++;
-      $updates .= '"Backup User Name" ';
-   };
-
-   // Update password
-   if ( $_POST["password"] != "nochange" ) {
-      // do passwords match ?
-      if ($_POST["password"] != $_POST["password2"]) {
-         throw new Exception('"Passwords do not match!'); 
-      };
-      
-      // Get encrypted password string
-      $pest = new PestJSON('http://127.0.0.1:5380');
-      $data = array('string' => $_POST["password"] );
-      $pass = $pest->post('/api/v1.0/crypto/encrypt/',$data);
-      $pass = $pass['result'];
-
-      // insert into DB
-      $sth = $dbcore->prepare("UPDATE BACKUP_USER SET PASS = ? WHERE ID = '0'");
-      $sth->bindParam(1,$pass); 
-      $sth->execute();
-
-      $post++;
-      $updates .= '"Backup User Password"';
-   };
-
    	// Backup Job Log Level update
 	if ( $_POST["backupjob_log_level"] != $backupjob_log_level ) {
 		$sth = $dbcore->prepare("UPDATE LOGGING SET LEVEL = ? WHERE NAME = 'BACKUPJOB'");

@@ -20,40 +20,40 @@ if ( isset($_GET["id"]) ) {
 			</td>
 			<td>Name</td>
 			<td>IP</td>
-			<!-- <td>Status</td> -->
+			<td>Status</td>
 		</tr>
 	<form action="devicemod.php" method="get">
 EOD;
 
 	// loop through array to make device table
 	$count = 1;
-	foreach ($dbcore->query("SELECT NAME,ID,IP FROM DEVICES ORDER BY NAME") as $row) {
+	foreach ($dbcore->query("SELECT NAME,ID,IP,IS_ENABLED FROM DEVICES ORDER BY NAME") as $row) {
 		$name = $row['NAME'];
 		$id = $row['ID'];
 		$ip = $row['IP'];
-#		$status = $row['STATUS'] ? 'enabled' : 'disabled';
+		$status = $row['IS_ENABLED'] ? 'enabled' : 'disabled';
 		if ($ip == "NULL") {$ip = "DNS";}; // set IP to DNS for devices w/o IPs
 		$class = "even";
 		if ($count & 1 ) {$class = "odd";};
 		$contents .= <<<EOD
-		<tr class="$class">
-			<td><input type="checkbox" name="id[]" value="$id">
-			</td>
-			<td>
-				<a href="devices.php?page=device&id=$id">$name</a>
-			</td>
-			<td>$ip</td>
-			<!-- <td>$status</td> -->
-		</tr> 
+			<tr class="$class">
+				<td><input type="checkbox" name="id[]" value="$id">
+				</td>
+				<td>
+					<a href="devices.php?page=device&id=$id">$name</a>
+				</td>
+				<td>$ip</td>
+				<td>$status</td>
+			</tr> 
 EOD;
 		$count++;
 	};
 	$contents .= <<<EOD
-	</table>
-	<input type="submit" name="page" value="Add">
-	<input type="submit" name="page" value="Delete">
-        <!-- <input type="submit" name="page" value="Enable"> -->
-        <!-- <input type="submit" name="page" value="Disable"> -->
+		</table>
+		<input type="submit" name="page" value="Add">
+		<input type="submit" name="page" value="Delete">
+		<input type="submit" name="page" value="Enable">
+		<input type="submit" name="page" value="Disable">
 	</form> 
 EOD;
 };

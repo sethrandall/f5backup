@@ -42,12 +42,7 @@ $time_min = str_pad($setarray['BACKUP_TIME'] % 60, 2, 0, STR_PAD_LEFT);
 // Get hours - remainder minutes
 $time_hr =  str_pad(($setarray['BACKUP_TIME'] - $time_min)/60, 2, 0, STR_PAD_LEFT);
 
-// Get username 
-$sth = $dbcore->prepare("SELECT NAME FROM BACKUP_USER WHERE ID = 0");
-$sth->execute();
-$user = $sth->fetchColumn();
 $message = '';
-
 
 // Is this a POST ?
 if ($_SERVER['REQUEST_METHOD'] == "POST") {
@@ -102,16 +97,6 @@ $contents = <<<EOD
 					<input type="text" name="time_min" size="2" maxlength="2" style="width: 20px;" value="$time_min">
 					&nbsp 24Hr Format
 				</td>
-			</tr>
-			<tr class="even">
-				<td>Backup User Name</td>
-				<td><input type="text" name="user" size="15" maxlength="50" value="$user"></td>
-			</tr>
-			<tr class="odd"><td>Backup User Password</td>
-				<td><input type="password" name="password" class="input" maxlength="50" value="nochange"></td>
-			</tr>
-			<tr class="even"><td>Confirm Password</td>
-				<td><input type="password" name="password2" class="input" maxlength="50" value="nochange"></td>
 			</tr>
 			<tr class="odd"><td>Backup Job Log Level</td>
 				<td><select name="backupjob_log_level">

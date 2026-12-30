@@ -103,7 +103,7 @@ class _JobFunctions(object):
          e = sys.exc_info()[1]
          self.log.error('Can\'t update DB: add_error - %s' % e)
    
-   def getcreds(self, master_key_path = sys.path[0] + '/.keystore/backup.key'):
+   def getcreds(self, deviceName,master_key_path = sys.path[0] + '/.keystore/backup.key'):
       '''
       getcreds(master_key_path) - Gets user credentials from DB 
       args - master_key_path: path to the encryption key used by EncryptionManager 
@@ -111,11 +111,12 @@ class _JobFunctions(object):
       '''
       # Get user and encypted pass from DB, convert to dict of str types
       encryption = EncryptionManager(master_key_path)
-      self.dbc.execute("SELECT NAME,PASS FROM BACKUP_USER")
-      raw_creds = dict(list(zip( ['name','passwd'], [str(i) for i in self.dbc.fetchone()] )))
+      self.dbc.execute("SELECT USERNAME,PASSWD FROM DEVICES WHERE NAME = ?", (deviceName,))
+      username, raw_passwd = self.dbc.fetchone()
+      #raw_creds = dict(list(zip( ['name','passwd'], [str(username), str(raw_passwd)] )))
       
       # Decrypt pass and return dict of creds
-      return { 'name' : raw_creds['name'], 'passwd' : encryption.decrypt(raw_creds['passwd']) }
+      return { 'name' : username, 'passwd' : encryption.decrypt(raw_passwd) }
    
    def dev_info(self,F5_obj,dev_id):
       '''
@@ -277,7 +278,7 @@ def main(args={}, log: LogSimple | None = None):
          print("sys path3: ",sys.path[0])
          print("logfile: ",logfile)
          log = LogSimple(logfile,max_files=5)
-         log.setlevel('DEBUG')
+         log.setlevel('INFO')
          log.info('---------- Starting backup job. ----------')
       except:
          e = sys.exc_info()[1]
@@ -314,23 +315,23 @@ def main(args={}, log: LogSimple | None = None):
    log.debug('Getting job ID: %s' % job_id)
 
    # Get credentials from DB
-   log.debug('Retrieving credentials from DB.')
-   try:
-      creds = job.getcreds()
-   except:
-      e = sys.exc_info()[1]
-      log.critical('f5backup_lib.py: Can\'t get credentials from DB - %s' % e)
-      log.critical('Terminating backup job.')
-      job.add_error()
-      log.close()
-      raise BackupError('f5backup_lib.py: Can\'t get credentials from DB - %s' % e)
+#   log.debug('Retrieving credentials from DB.')
+#   try:
+#      creds = job.getcreds()
+#   except:
+#      e = sys.exc_info()[1]
+#      log.critical('f5backup_lib.py: Can\'t get credentials from DB - %s' % e)
+#      log.critical('Terminating backup job.')
+#      job.add_error()
+#      log.close()
+#      raise BackupError('f5backup_lib.py: Can\'t get credentials from DB - %s' % e)
    
    # Get backup settings from DB
    log.debug('Getting backup settings from DB.')
    dbc.execute("SELECT NAME,VALUE FROM BACKUP_SETTINGS_INT")
    backup_config = dict(dbc.fetchall())
    
-   # Get list of devices
+##   # Get list of devices
    devices = []
    if args.device:
       log.debug('Getting entered Device(s) from DB.')
@@ -343,7 +344,7 @@ def main(args={}, log: LogSimple | None = None):
          devices.append({'id': row[0], 'name': row[1], 'ip': row[2], 'cid': row[3]})   
    else:
       log.debug('Getting list of devices.')
-      dbc.execute("SELECT ID,NAME,IP,CID_TIME FROM DEVICES")
+      dbc.execute("SELECT ID,NAME,IP,CID_TIME FROM DEVICES WHERE IS_ENABLED = 1")
       devices = [ {'id' : idn, 'name' : name, 'ip' : ip, 'cid': cid} for idn, name, ip, cid in dbc.fetchall() ]
 
    if not devices:
@@ -366,7 +367,6 @@ def main(args={}, log: LogSimple | None = None):
    
    # Loop through devices
    for dev in devices:
-      log.debug('Connecting to %s.' % dev['name'])
       # Create device folder if it does not exist
       try:
          os.mkdir('%s/devices/%s' % (sys.path[0],dev['name']),0o775)
@@ -381,12 +381,23 @@ def main(args={}, log: LogSimple | None = None):
             continue
       else:
          log.debug('Created device directory %s/devices/%s' % (sys.path[0],dev['name']))
-      
+
+      # Get credentials from DB
+      log.debug('Retrieving credentials for %s from DB.' % dev['name'])
+      try:
+         creds = job.getcreds(dev['name'])
+      except:
+         e = sys.exc_info()[1]
+         log.error('f5backup_lib.py: Can\'t get credentials from DB - %s' % e)
+         job.add_error(str(dev['id']) )
+         continue
+
       # Get IP for device or keep hostname if NULL
       ip = dev['name'] if dev['ip'] == 'NULL' else dev['ip']
       
       # create connection object
       try:
+         log.debug('Connecting to %s.' % dev['name'])
          F5 = iControlREST(host=ip, username=creds['name'], password=creds['passwd'], verify_ssl=False, timeout=F5Timeout)
       except:
          e = sys.exc_info()[1]

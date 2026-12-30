@@ -138,7 +138,7 @@ def run_backup() -> None:
         print("sys path3: ",sys.path[0])
         print("logfile: ",logfile)
         log = LogSimple(logfile,max_files=5)
-        log.setlevel('DEBUG')
+        log.setlevel('INFO')
         log.info('---------- Starting backup job. ----------')
     except:
         e = sys.exc_info()[1]
