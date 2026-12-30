@@ -7,7 +7,7 @@ $dbcore->beginTransaction();
 try {
    // Update Device Status
    if ($status != $_POST["device_status"]) {
-      $sth = $dbcore->prepare("UPDATE DEVICE SET IS_ENABLED = ? WHERE ID = ?");
+\      $sth = $dbcore->prepare("UPDATE DEVICES SET IS_ENABLED = ? WHERE ID = ?");
       $sth->bindParam(1,$_POST["device_status"]); 
       $sth->bindParam(2,$ID);
       $sth->execute();
@@ -17,7 +17,7 @@ try {
 
    // Update backup user
    if ($user != $_POST["user"]) {
-      $sth = $dbcore->prepare("UPDATE BACKUP_USER SET USERNAME = ? WHERE ID = ?");
+      $sth = $dbcore->prepare("UPDATE DEVICES SET USERNAME = ? WHERE ID = ?");
       $sth->bindParam(1,$_POST["user"]); 
       $sth->bindParam(2,$ID);
       $sth->execute();

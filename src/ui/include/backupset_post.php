@@ -21,7 +21,8 @@ try {
       if (! is_numeric($_POST["ucs"])) {throw new Exception('"UCS Archive Size" must be a number!'); };
       //Write to DB
       $sth = $dbcore->prepare("UPDATE BACKUP_SETTINGS_INT SET VALUE = ? WHERE NAME = 'UCS_ARCHIVE_SIZE'");
-      $sth->bindParam(1,intval($_POST["ucs"])); 
+      $ucs = intval($_POST["ucs"]);
+      $sth->bindParam(1,$ucs); 
       $sth->execute();
       // Incr post and append updates
       $post++;
@@ -32,7 +33,8 @@ try {
    if ($log != $_POST["log"]) {
       if (! is_numeric($_POST["log"])) {throw new Exception('"Log Archive Size" must be a number!'); };
       $sth = $dbcore->prepare("UPDATE BACKUP_SETTINGS_INT SET VALUE = ? WHERE NAME = 'LOG_ARCHIVE_SIZE'");
-      $sth->bindParam(1,intval($_POST["log"])); 
+      $log = intval($_POST["log"]);
+      $sth->bindParam(1,$log); 
       $sth->execute();
       $post++;
       $updates .= '"Log Archive Size" ';
@@ -65,7 +67,6 @@ try {
    $log = intval($_POST["log"]);
    $time_min = str_pad(intval($_POST["time_min"]),2,'0',STR_PAD_LEFT); 
    $time_hr = str_pad(intval($_POST["time_hr"]),2,'0',STR_PAD_LEFT);
-   $user = $_POST["user" ];
    $backupjob_log_level = $_POST["backupjob_log_level"];
 
    $dbcore->commit();

@@ -50,13 +50,14 @@ if (is_numeric($ID)) {
 	};
 
 	$deviceStatus = '';
-	foreach (array ( 0=>'DISABLED', 1=>'ENABLED') as $key, $value) {
+	foreach (array ( 0=>'DISABLED', 1=>'ENABLED') as $index => $value) {
 		$select = '';
 		if ($value == $status) { $select = ' selected'; }
-		$deviceStatus .= "\t\t\t\t\t<option value=\"$key\"$select>$value</option>\n";
+		$deviceStatus .= "\t\t\t\t\t<option value=\"$index\"$select>$value</option>\n";
 	}
 
 	$contents = <<<EOD
+	$message
 <table class="pagelet_table">
 	<tr class="pglt_tb_hdr">
 		<td>IP Address</td><td>Hostname on Device</td><td>Date Added to DB</td>
@@ -98,7 +99,7 @@ if (is_numeric($ID)) {
 </table>
 <br />
 <strong>Backup Settings</strong>
-<form action="device_single.php"method="post">
+<form action="devices.php?page=device&id=$ID"method="post">
 	<table class="pagelet_table">
 		<tr class="pglt_tb_hdr"><td>Backup Setting</td><td>Value</td></tr>
 			<tr class="odd"><td>Backup Job Log Level</td>
