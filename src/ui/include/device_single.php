@@ -29,7 +29,7 @@ if (is_numeric($ID)) {
 	$serial = $row['SERIAL'];
 	$part = $row['ACT_PARTITION'];
 	$user = $row['USERNAME'];
-	$status = $row['IS_ENABLED'] ? 'ENABLED' : 'DISABLED';
+	$status = $row['IS_ENABLED'];
 
 	// Is this a POST ?
 	if ($_SERVER['REQUEST_METHOD'] == "POST") {
@@ -52,7 +52,7 @@ if (is_numeric($ID)) {
 	$deviceStatus = '';
 	foreach (array ( 0=>'DISABLED', 1=>'ENABLED') as $index => $value) {
 		$select = '';
-		if ($value == $status) { $select = ' selected'; }
+		if ($index == $status) { $select = ' selected'; }
 		$deviceStatus .= "\t\t\t\t\t<option value=\"$index\"$select>$value</option>\n";
 	}
 

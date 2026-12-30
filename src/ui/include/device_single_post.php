@@ -7,7 +7,7 @@ $dbcore->beginTransaction();
 try {
    // Update Device Status
    if ($status != $_POST["device_status"]) {
-\      $sth = $dbcore->prepare("UPDATE DEVICES SET IS_ENABLED = ? WHERE ID = ?");
+      $sth = $dbcore->prepare("UPDATE DEVICES SET IS_ENABLED = ? WHERE ID = ?");
       $sth->bindParam(1,$_POST["device_status"]); 
       $sth->bindParam(2,$ID);
       $sth->execute();
@@ -39,7 +39,7 @@ try {
       $pass = $pass['result'];
 
       // insert into DB
-      $sth = $dbcore->prepare("UPDATE DEVICE SET PASSWD = ? WHERE ID = ?");
+      $sth = $dbcore->prepare("UPDATE DEVICES SET PASSWD = ? WHERE ID = ?");
       $sth->bindParam(1,$pass); 
       $sth->bindParam(2,$ID);
       $sth->execute();
