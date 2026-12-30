@@ -10,7 +10,7 @@ BACKUP_USER=f5backup
 BACKUP_GROUP=f5backup
 WEB_GROUP=www-data
 PYTHON_INTERPRETER=python3.15
-APP_VERSION=""
+APP_VERSION=$(<"$SOURCE_DIR/VERSION")
 NON_INTERACTIVE=no
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 REPO_DIR=$(dirname -- "$SCRIPT_DIR")
@@ -52,7 +52,6 @@ Fresh installation only. Existing installations will not be overwritten.
   --backup-group GROUP  Service group (default f5backup)
   --web-group GROUP     Existing web/PHP runtime group (default www-data)
   --python COMMAND      Python interpreter (default python3.15)
-  --version VERSION     Release version, if no VERSION file is supplied
   --non-interactive     Use supplied values and defaults without prompting
   --makeclean           Remove an incomplete F5Backup installation
   --force               Allow removal of a completed installation when
@@ -75,7 +74,6 @@ main() {
             --backup-group) variable=BACKUP_GROUP ;;
             --web-group) variable=WEB_GROUP ;;
             --python) variable=PYTHON_INTERPRETER ;;
-            --version) variable=APP_VERSION ;;
             --makeclean) MAKE_CLEAN=yes; shift; continue ;;
             --force)FORCE=yes;shift; continue ;;
             --no-start) NO_START=yes; shift; continue ;;
@@ -101,12 +99,6 @@ main() {
     fi
 
     # -------------------- Collect configuration --------------------
-    if [[ -z "$APP_VERSION" && -f "$SCRIPT_DIR/VERSION" ]]; then
-        APP_VERSION=$(<"$SCRIPT_DIR/VERSION")
-    elif [[ -z "$APP_VERSION" && -f "$SOURCE_DIR/VERSION" ]]; then
-        APP_VERSION=$(<"$SOURCE_DIR/VERSION")
-    fi
-
     prompt() {
         local variable="$1" label="$2" answer
         [[ ${PROVIDED[$variable]:-no} == yes ]] && return 0
@@ -124,9 +116,6 @@ main() {
         prompt BACKUP_GROUP "Backup service group"
         prompt WEB_GROUP "Web/PHP runtime group"
         prompt PYTHON_INTERPRETER "Python interpreter"
-        if [[ -z "$APP_VERSION" ]]; then
-            prompt APP_VERSION "Application release version"
-        fi
     fi
 
     # Restrict paths and account names to safe, conventional values. This also
@@ -139,7 +128,8 @@ main() {
     done
     [[ "$BACKUP_USER" != root && "$BACKUP_GROUP" != root && "$WEB_GROUP" != root ]] || fail "Root accounts/groups are not supported."
     [[ "$BACKUP_GROUP" != "$WEB_GROUP" ]] || fail "Use separate backup and web groups to protect private application data."
-    [[ "$APP_VERSION" =~ ^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$ ]] || fail "Supply a valid release version using VERSION or --version."
+    [[ "$APP_VERSION" =~ ^[a-zA-Z0-9][a-zA-Z0-9.+_-]*$ ]] || fail "invalid release version."
+    [[ "$APP_VERSION" == "4.0" ]] || fail "This upgrade script only supports upgrading to version 4.0."
 
     # -------------------- Preflight checks --------------------
     stage "Prerequisite validation"
@@ -149,7 +139,7 @@ main() {
     PYTHON_BIN=$(command -v "$PYTHON_INTERPRETER") || fail "Python interpreter not found."
     PYTHON_BIN=$(realpath -e -- "$PYTHON_BIN")
     [[ "$PYTHON_BIN" =~ ^/[a-zA-Z0-9._/-]+$ ]] || fail "Unsupported Python interpreter path."
-    "$PYTHON_BIN" -c 'import sys; sys.exit( not (3, 10) <= sys.version_info[:2] <= (3, 15))' || fail "This installer requires Python 3.15."
+    "$PYTHON_BIN" -c 'import sys; sys.exit( not (3, 10) <= sys.version_info[:2] <= (3, 15))' || fail "F5Backup requires Python 3.10 through 3.15."
     "$PYTHON_BIN" -c 'import venv' || fail "Python venv is unavailable. Install the appropriate venv package."
     "$PYTHON_BIN" -c 'import ensurepip' || fail "Python ensurepip is unavailable. Install the appropriate venv/ensurepip package."
     "$PYTHON_BIN" --version
@@ -161,7 +151,8 @@ main() {
     # PHP CLI is only a proxy for the web runtime; it may not be installed.
     if command -v php >/dev/null; then
         php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);' || fail "PHP CLI lacks PDO SQLite."
-        printf 'PHP CLI PDO SQLite check passed.\n'
+        php -r 'exit(extension_loaded("curl") ? 0 : 1);' || fail "PHP curl extension is required."
+        printf 'PHP module checks passed.\n'
     else
         warn "PHP CLI not found. Verify PHP and PDO SQLite in the web runtime before deploying the UI."
     fi
@@ -268,24 +259,22 @@ main() {
     install -d -m 0700 -o "$BACKUP_USER" -g "$BACKUP_GROUP" "$BASE_DIR/.keystore"
 
     stage "Ownership and permissions"
-    # Keep the original service-account ownership model, but distinguish files
-    # from directories and restrict web access to the paths shared by the UI.
+    # Default application ownership and permissions
     chown -R "$BACKUP_USER:$BACKUP_GROUP" "$BASE_DIR"
     chown root:root "$BASE_DIR"
     chmod 0755 "$BASE_DIR"
     find "$BASE_DIR" -mindepth 1 -type d -exec chmod 0770 {} +
     find "$BASE_DIR" -type f -exec chmod 0660 {} +
-    chmod 0700 "$BASE_DIR/.keystore"
-    find "$BASE_DIR" -maxdepth 1 -type f -name '*.py' -exec chmod 0740 {} +
-    chmod 0700 "$BASE_DIR/passwd.sh"
-    for directory in devices ui redirect; do
+    # Shared web and application directories
+    for directory in db devices log ui redirect; do
         chown -R "$BACKUP_USER:$WEB_GROUP" "$BASE_DIR/$directory"
         find "$BASE_DIR/$directory" -type d -exec chmod 2770 {} +
-        find "$BASE_DIR/$directory" -type f -exec chmod 0660 {} +
     done
-    chown "$BACKUP_USER:$WEB_GROUP" "$BASE_DIR/log"
-    chmod 2770 "$BASE_DIR/log"
-    # SQLite and keys remain private to the backend, as in the original installer.
+    # Private keystore
+    chmod 0700 "$BASE_DIR/.keystore"
+    # Executable application scripts
+    find "$BASE_DIR" -maxdepth 1 -type f -name '*.py' -exec chmod 0740 {} +
+    chmod 0700 "$BASE_DIR/passwd.sh"
 
     as_backup() {
         runuser -u "$BACKUP_USER" -- "$@"
